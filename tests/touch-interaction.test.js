@@ -3,10 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { CounterManager } = require('../miniprogram/domain/counter/manager');
-const { PALETTE, nextTouchFeedback } = require('../miniprogram/utils/touch-feedback');
+const { PALETTE, nextTouchFeedback, RIPPLE_DURATION_MS } = require('../miniprogram/utils/touch-feedback');
 const { createRuntime } = require('./helpers/runtime');
 const { PREFERENCES_KEY } = require('../miniprogram/services/preferences');
 const { TrainingStore } = require('../miniprogram/services/training-store');
+const { situpSignal } = require('./helpers/situp-signal');
+const { trainingEvents } = require('./helpers/wxml-events');
 const down = (x = 80, y = 240) => ({ touches: [{ clientX: x, clientY: y }] });
 const up = { touches: [] };
 
@@ -62,8 +64,9 @@ test('三项触屏使用实际落点涟漪，整页背景换同色系色彩，�
     page.startCounting(); page.onTouchStart(down(36, 88));
     const first = page.data.touchRipples[0];
     assert.equal(first.x, '36px'); assert.equal(first.y, '88px'); assert.ok(PALETTE.includes(first.color));
-    assert.equal(page.data.count, 1); h.advance(520); assert.equal(page.data.feedbackColor, first.color);
-    h.advance(500); page.onTouchStart(down(150, 360)); assert.equal(page.data.count, 1); assert.equal(page.data.touchRipples.length, 0);
+    assert.equal(page.data.count, 1); assert.equal(page.data.feedbackColor, first.color);
+    h.advance(RIPPLE_DURATION_MS - 1); assert.equal(page.data.touchRipples.length, 1, '水波在慢速扩散期间保持');
+    h.advance(1); page.onTouchStart(down(150, 360)); assert.equal(page.data.count, 1); assert.equal(page.data.touchRipples.length, 0);
     page.onTouchEnd(up); page.onTouchStart(down(150, 360));
     assert.equal(page.data.count, 2); assert.notEqual(page.data.touchRipples[0].color, first.color);
     const before = page.data.count; page.onControlTouchStart(down()); assert.equal(page.data.count, before);
@@ -135,4 +138,102 @@ test('训练大区域绑定根触摸事件，控件与相机/隐私用mark标记
   assert.equal(stack.length, 0); assert.ok(controls > 10);
   const styles = fs.readFileSync(path.resolve(__dirname, '../miniprogram/pages/training/index.wxss'), 'utf8');
   assert.ok(styles.includes('min-height: 60vh')); assert.ok(styles.includes('pointer-events: none')); assert.ok(styles.includes('12vmax')); assert.ok(styles.includes('overflow: hidden')); assert.equal(styles.includes('300vmax'), false);
+});
+
+test('光学/陀螺仪/融合传感器每次有效加数立即换整页背景，校准和被去重周期不重复反馈', () => {
+  for (const [id, mode] of [['push-up', 'optical'], ['squat', 'gyro'], ['sit-up', 'motion']]) {
+    const h = createRuntime(); const page = h.openPage('training', { exerciseId: id, mode });
+    const original = page.data.feedbackColor;
+    page.startCounting();
+    let cycle;
+    if (mode === 'optical') {
+      page.onCameraReady(); h.hold(160, 3500);
+      cycle = () => { h.hold(30, 900); h.hold(160, 1500); };
+    } else if (mode === 'gyro') {
+      const hold = (x, ms) => { for (let at = 0; at < ms; at += 20) { h.gyro({ x, y: 0, z: 0 }); h.advance(20); } };
+      hold(0, 1400);
+      cycle = () => { hold(1, 700); hold(0, 200); hold(-1, 700); hold(0, 800); };
+    } else {
+      const signal = situpSignal(h); signal.calibrate(); cycle = signal.cycle;
+    }
+    assert.equal(page.data.feedbackColor, original, '校准不触发成功反馈');
+    assert.equal(page.data.touchRipples.length, 0);
+    h.renderPatches.length = 0; cycle();
+    assert.equal(page.data.count, 1, mode);
+    assert.notEqual(page.data.feedbackColor, original);
+    const flashes = h.renderPatches.filter((patch) => patch.feedbackColor);
+    assert.equal(flashes.length, 1, '一次加数只触发一次整页变色');
+    assert.equal(flashes[0].touchRipples[0].x, '50vw'); assert.equal(flashes[0].touchRipples[0].y, '50vh');
+    const first = page.data.feedbackColor; cycle(); assert.equal(page.data.count, 2); assert.notEqual(page.data.feedbackColor, first);
+    h.advance(600); page.onTouchStart(down(25, 200)); page.onTouchEnd(up);
+    const touched = page.data.feedbackColor; assert.equal(page.data.count, 3);
+    page._acceptCount(mode, h.now() + 100); assert.equal(page.data.count, 3); assert.equal(page.data.feedbackColor, touched);
+    page.onHide(); assert.equal(h.timers.size, 0); page.onUnload();
+  }
+});
+
+test('手动+1使用控件触摸落点，快速连续加数每次立即换色；旧动画定时器不会清除新水波', () => {
+  const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'push-up' });
+  const events = trainingEvents(page); events.tapButton('startCounting', h);
+  const initial = page.data.feedbackColor;
+  events.tapButton('manualAdd', h);
+  assert.equal(page.data.count, 1); assert.notEqual(page.data.feedbackColor, initial);
+  const first = page.data.touchRipples[0]; assert.equal(first.x, '100px'); assert.equal(first.y, '450px');
+  h.advance(600); page.manualAdd();
+  const second = page.data.touchRipples[0]; assert.equal(page.data.count, 2); assert.notEqual(page.data.feedbackColor, first.color);
+  assert.ok(second.id > first.id); assert.equal(second.durationMs, RIPPLE_DURATION_MS);
+  h.advance(RIPPLE_DURATION_MS - 600); assert.equal(page.data.touchRipples[0].id, second.id, '旧一轮到期不清新水波');
+  const color = page.data.feedbackColor;
+  h.advance(600); assert.equal(page.data.touchRipples.length, 0); assert.equal(page.data.feedbackColor, color, '动画结束保留最新背景');
+  page.undoCount(); assert.equal(page.data.count, 1); assert.equal(page.data.feedbackColor, color);
+  page.resetCount(); assert.equal(page.data.count, 0); assert.equal(page.data.feedbackColor, color);
+  page.pauseCounting(); const writes = h.renderPatches.length; h.advance(5000); assert.equal(h.renderPatches.length, writes);
+  page.onUnload(); assert.equal(h.timers.size, 0);
+});
+
+test('平板计时每增加一秒更新背景，刷新/暂停/后台恢复不额外变色或改变计时', () => {
+  const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'plank' });
+  page.startCounting(); const started = page.data.feedbackColor;
+  h.advance(750); assert.equal(page.data.count, 0); assert.equal(page.data.feedbackColor, started);
+  h.advance(250); assert.equal(page.data.count, 1); const first = page.data.feedbackColor; assert.notEqual(first, started);
+  page._syncSession(); assert.equal(page.data.feedbackColor, first, '重复刷新不重播');
+  h.advance(1000); assert.equal(page.data.count, 2); const second = page.data.feedbackColor; assert.notEqual(second, first);
+  page.pauseCounting(); assert.equal(h.timers.size, 0); h.advance(10000);
+  assert.equal(page.data.count, 2); assert.equal(page.data.feedbackColor, second);
+  page.startCounting(); const resumed = page.data.feedbackColor; page.onHide(); assert.equal(h.timers.size, 0);
+  page.onShow(); assert.equal(page.data.feedbackColor, resumed); assert.equal(page.data.touchRipples.length, 0); assert.equal(page.data.count, 2);
+  page.onUnload(); assert.equal(h.timers.size, 0);
+});
+
+test('慢水波期间后台/卸载清理回调，配色在同一蓝色系内保证相邻明暗变化', () => {
+  for (const previous of PALETTE) {
+    for (const random of [0, 0.2, 0.5, 0.99, NaN]) {
+      const next = nextTouchFeedback(null, previous, () => random);
+      const luminance = (color) => [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => sum + w * parseInt(color.slice(1 + i * 2, 3 + i * 2), 16), 0);
+      assert.ok(PALETTE.includes(next.color)); assert.ok(Math.abs(luminance(next.color) - luminance(previous)) >= 18);
+    }
+  }
+  const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'push-up' });
+  page.startCounting(); page.onTouchStart(down()); page.onTouchEnd(up); h.advance(700);
+  assert.equal(page.data.touchRipples.length, 1); const current = page.data.feedbackColor;
+  page.onHide(); const patches = h.renderPatches.length; h.advance(3000); assert.equal(h.renderPatches.length, patches);
+  page.onShow(); assert.equal(page.data.feedbackColor, current); assert.equal(page.data.touchRipples.length, 0);
+  page.startCounting(); page.manualAdd(); page.onUnload(); assert.equal(h.timers.size, 0);
+  page.setData = () => assert.fail('卸载后不能更新动画'); h.advance(3000);
+});
+
+test('暂停补齐计时秒数不留下动画；本组最后一次加数只反馈一次，休息页不重播', () => {
+  const h = createRuntime(); const timed = h.openPage('training', { exerciseId: 'plank' });
+  timed.startCounting(); const before = timed.data.feedbackColor;
+  timed._stopTicker(); h.advance(1100); timed.pauseCounting();
+  assert.equal(timed.data.count, 1); assert.equal(timed.data.phase, 'paused');
+  assert.equal(timed.data.feedbackColor, before); assert.equal(h.timers.size, 0); timed.onUnload();
+  const p = createRuntime(); new TrainingStore(p.wx).saveAssessment('push-up', 10, p.now());
+  const training = p.openPage('training', { exerciseId: 'push-up', purpose: 'plan' });
+  training.onTargetInput({ detail: { value: '1' } }); training.applyTarget(); training.startCounting();
+  const initial = training.data.feedbackColor; training.onTouchStart(down(30, 60));
+  assert.equal(training.data.count, 1); assert.equal(training.data.phase, 'rest');
+  assert.notEqual(training.data.feedbackColor, initial); assert.equal(training.data.touchRipples[0].id, 1);
+  const rest = p.followRedirect(training); assert.equal(rest.data.touchRipples.length, 0);
+  rest.onUnload(); assert.equal(p.timers.size, 0);
 });

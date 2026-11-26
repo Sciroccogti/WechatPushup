@@ -1,7 +1,7 @@
 <import src="../../templates/optical.wxml" />
 <view class="training-scene {{phase === 'running' ? 'training-active' : 'training-prestart'}}" style="background-color: {{feedbackColor}};" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
   <view class="training-backdrop" style="background-color: {{feedbackColor}};" aria-hidden="true"></view>
-  <view class="training-effects" aria-hidden="true"><view wx:for="{{touchRipples}}" wx:key="id" class="touch-ripple" style="left: {{item.x}}; top: {{item.y}}; background-color: {{item.color}};"></view></view>
+  <view class="training-effects" aria-hidden="true"><view wx:for="{{touchRipples}}" wx:key="id" class="touch-ripple" style="left: {{item.x}}; top: {{item.y}}; animation-duration: {{item.durationMs}}ms;"></view></view>
   <view wx:for="{{touchRipples}}" wx:key="id" class="touch-confirmation" style="left: {{item.x}}; top: {{item.y}};" aria-hidden="true">{{exercise.isTimed ? '计时中' : '+1'}}</view>
   <view class="page training-page">
     <view class="training-toolbar" mark:control="{{true}}" bindtouchstart="onControlTouchStart">

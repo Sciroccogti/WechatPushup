@@ -1,5 +1,5 @@
 const { getExerciseViewById, getExerciseSelection } = require('../utils/exercise-view');
-const { nextTouchFeedback } = require('../utils/touch-feedback');
+const { nextTouchFeedback, RIPPLE_DURATION_MS } = require('../utils/touch-feedback');
 const { durationLabel } = require('../utils/time');
 const { CounterManager } = require('../domain/counter/manager');
 const { TrainingStore } = require('./training-store');
@@ -127,16 +127,18 @@ function createTrainingPage(surface) {
     },
     _showTouchFeedback(event) {
       if (!this._visible || surface !== 'training') return;
-      clearTimeout(this._colorTimer); clearTimeout(this._rippleTimer);
-      const feedback = nextTouchFeedback(event, this._lastFeedbackColor || this.data.feedbackColor);
+      clearTimeout(this._rippleTimer);
+      const hasPoint = event && ((event.touches && event.touches.length) || (event.changedTouches && event.changedTouches.length));
+      const point = event && !hasPoint && this._controlTouch && Date.now() - this._controlTouchAt < 1000 ? { touches: [this._controlTouch] } : event;
+      const feedback = nextTouchFeedback(point, this._lastFeedbackColor || this.data.feedbackColor);
       this._lastFeedbackColor = feedback.color;
       const id = (this._rippleSequence || 0) + 1; this._rippleSequence = id;
-      this.setData({ touchRipples: [Object.assign({ id }, feedback)] });
-      this._colorTimer = setTimeout(() => { if (this._visible && id === this._rippleSequence) this.setData({ feedbackColor: feedback.color }); }, 520);
-      this._rippleTimer = setTimeout(() => { if (this._visible && id === this._rippleSequence) this.setData({ touchRipples: [] }); }, 720);
+      // 背景立即提交，动画独立播放；连续加数不会被慢动画延迟或覆盖颜色。
+      this.setData({ feedbackColor: feedback.color, touchRipples: [Object.assign({ id, durationMs: RIPPLE_DURATION_MS }, feedback)] });
+      this._rippleTimer = setTimeout(() => { if (this._visible && id === this._rippleSequence) this.setData({ touchRipples: [] }); }, RIPPLE_DURATION_MS);
     },
     _clearTouchFeedback(render) {
-      clearTimeout(this._colorTimer); clearTimeout(this._rippleTimer);
+      clearTimeout(this._rippleTimer);
       this._rippleSequence = (this._rippleSequence || 0) + 1; this._timerTouchHeld = false;
       if (render && this._visible) this.setData({ touchRipples: [] });
     },
@@ -172,7 +174,7 @@ function createTrainingPage(surface) {
       if (this._motion) this._motion.stop();
       this._counter.pause();
     },
-    _syncSession() {
+    _syncSession(feedbackEvent) {
       const session = this._session;
       if (!session) return;
       const phase = this._preparingSensor ? 'calibrating' : session.state === 'working' ? 'running' : session.state;
@@ -185,7 +187,9 @@ function createTrainingPage(surface) {
       for (const [key, value] of Object.entries(values)) {
         if (typeof value === 'object' ? JSON.stringify(value) !== JSON.stringify(this.data[key]) : value !== this.data[key]) patch[key] = value;
       }
+      const countIncreased = this.data.phase === 'running' && ['running', 'rest', 'finished'].includes(phase) && values.groupNumber === this.data.groupNumber && values.count > this.data.count;
       if (Object.keys(patch).length) this.setData(patch);
+      if (countIncreased) this._showTouchFeedback(feedbackEvent);
       if (['rest', 'ready', 'finished'].includes(session.state) && !this._preparingSensor) {
         if (session.state === 'ready' && this._lastSessionState === 'rest' && typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} });
         if (this._lastSessionState !== session.state) { this._stopSensors(); this._flushUsage(true); }
@@ -295,10 +299,10 @@ function createTrainingPage(surface) {
       if (this._session.state === 'ready') this._session.start(Date.now(), 'manual');
       if (this._session.finishSet(Date.now(), true)) { this._stopSensors(); this._syncSession(); }
     },
-    _acceptCount(source, at) {
+    _acceptCount(source, at, event) {
       if (source === this._sensorTouchCycle) { this._sensorTouchCycle = null; return; }
       if (!this._session || this._session.state !== 'working' || !this._counter.addCount(source, at)) return;
-      if (this._session.add(at)) { if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(); }
+      if (this._session.add(at)) { if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(event); }
     },
     onTouchStart(event) {
       if (event && event.mark && event.mark.control) return;
@@ -318,14 +322,13 @@ function createTrainingPage(surface) {
         if (this.data.selectedMode === 'motion' && this._motion.fsm && ['OUT', 'BACK'].includes(this._motion.fsm.state)) this._sensorTouchCycle = 'motion';
         this._session.add(Date.now());
         if (!this._session.modes.includes('touch')) this._session.modes.push('touch');
-        this._showTouchFeedback(event);
-        if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession();
+        if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(event);
       }
     },
     onTouchEnd(event) { const remaining = event.touches ? event.touches.length : 0; this._counter.touchEnd(remaining); if (!remaining) this._timerTouchHeld = false; },
     onTouchCancel() { this._counter.touchEnd(0); this._timerTouchHeld = false; },
     preventTouchMove() {},
-    manualAdd() { this._acceptCount('manual', Date.now()); },
+    manualAdd(event) { this._acceptCount('manual', Date.now(), event); },
     undoCount() { if (this._session && this._session.undo(Date.now())) { this._counter.undoCount(); this._syncSession(); } },
     resetCount() {
       if (!this._session || this._session.state !== 'working' || this.data.exercise.isTimed) return;
