@@ -47,7 +47,7 @@ function statistics(document, exerciseId, period, at) {
   const chartStart = range.start && range.start > shiftDay(today, -13) ? range.start : shiftDay(today, -13);
   const daily = []; for (let d = chartStart; d <= today; d = shiftDay(d, 1)) daily.push({ date: d, label: d.slice(5), value: byDay.get(d) || 0 });
   const max = Math.max(1, ...daily.map((d) => d.value)); for (const d of daily) d.height = d.value ? Math.max(2, Math.round(d.value / max * 100)) : 0;
-  const events = Object.entries(document.assessments).filter(([, a]) => a.exerciseId === e.id).map(([id, a]) => ({ id, at: a.at, date: a.localDate, maximum: a.maximum, source: a.source === 'manual' ? '手动评估' : '旧版当前能力' }));
+  const events = Object.entries(document.assessments).filter(([, a]) => a.exerciseId === e.id).map(([id, a]) => ({ id, at: a.at, date: a.localDate, maximum: a.maximum, source: a.source === 'manual' ? '手动评估' : '已保存的评估' }));
   for (const r of all) if (r.purpose === 'assessment' && !r.aborted) events.push({ id: r.id, at: r.endedAt, date: r.localDate, maximum: r.actual, source: '能力测试' });
   events.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const recentEvents = events.slice(-12).reverse();

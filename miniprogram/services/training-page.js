@@ -15,8 +15,7 @@ function createTrainingPage(surface) {
       exercises: [], exerciseNames: [], exerciseIndex: 0, sortOptions: ['累计训练时长', '最近使用'], sortIndex: 0,
       feedbackColor: trainingFeedbackColor(), feedbackTextColor: '#182e49', touchRipples: [], groupSettingsOpen: false,
       purpose: 'free', groupNumber: 1, groupCount: 1, target: '—', targetDraft: '', restSeconds: 0,
-      elapsed: '0秒', groupRows: [], gyroAxisLabel: GYRO_AXES[0], gyro: { state: 'IDLE', x: '—', y: '—', z: '—', angle: '—' },
-      motion: { state: 'IDLE', tilt: '—', auxiliary: '旋转辅助' } },
+      elapsed: '0秒', groupRows: [], gyroAxisLabel: GYRO_AXES[0] },
     onLoad(options) {
       const params = options || {};
       const exercise = getExerciseViewById(params.exerciseId);
@@ -26,24 +25,15 @@ function createTrainingPage(surface) {
           if (!this._visible) return;
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('motion');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('motion');
-          const at = Date.now();
-          if (at - (this._motionRenderAt || 0) >= 200 || signal.counted || this.data.motion.state !== signal.state || this.data.notice !== signal.auxMessage) {
-            this._motionRenderAt = at;
-            this.setData({ motion: { state: signal.state, tilt: signal.tilt.toFixed(1), auxiliary: signal.rotationAvailable ? '旋转辅助已接入' : '仅加速度' }, notice: signal.auxMessage || '' });
-          }
+          if (this.data.notice !== signal.auxMessage) this.setData({ notice: signal.auxMessage });
         },
         count: (at, cycleStartedAt) => this._acceptCount('motion', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
       this._gyro = new GyroSource(wx, {
         signal: (signal) => {
           if (!this._visible) return;
-          const at = Date.now();
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('gyro');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('gyro');
-          if (!this._gyroRenderAt || at - this._gyroRenderAt >= 200 || signal.counted) {
-            this._gyroRenderAt = at;
-            this.setData({ gyro: { state: signal.state, x: signal.rates.x.toFixed(2), y: signal.rates.y.toFixed(2), z: signal.rates.z.toFixed(2), angle: signal.angle.toFixed(2) } });
-          }
         },
         count: (at, cycleStartedAt) => this._acceptCount('gyro', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
@@ -283,7 +273,7 @@ function createTrainingPage(surface) {
     _fallbackTouch(message) {
       if (!this._visible || !this._session) return;
       this._gyro.stop(); this._motion.stop(); this._releaseOptical(false);
-      this._startWork('touch'); this.setData({ notice: message + ' 已降级触屏，完成量保留。' });
+      this._startWork('touch'); this.setData({ notice: message + ' 已切换为触屏计数。' });
     },
     selectTouch() {
       if (!this._session || this.data.exercise.isTimed) return;

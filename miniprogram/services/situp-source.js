@@ -6,15 +6,15 @@ class SitupSource {
   supported(names) { return names.every((name) => typeof this.api[name] === 'function' && (typeof this.api.canIUse !== 'function' || this.api.canIUse(name))); }
   start(options) {
     this.stop(); ownership.claim(this); this.accelerometerWanted = true;
-    if (!this.supported(['startAccelerometer', 'stopAccelerometer', 'onAccelerometerChange', 'offAccelerometerChange'])) return this.fail('加速度接口不可用，已使用触屏。');
+    if (!this.supported(['startAccelerometer', 'stopAccelerometer', 'onAccelerometerChange', 'offAccelerometerChange'])) return this.fail('当前设备无法使用加速度计数。');
     try {
-      if (typeof this.api.getDeviceInfo === 'function' && !['ios', 'android'].includes(this.api.getDeviceInfo().platform)) return this.fail('加速度检测请使用Android/iPhone真机，工具内可用触屏。');
-    } catch (_) { return this.fail('无法确认设备环境，已使用触屏。'); }
+      if (typeof this.api.getDeviceInfo === 'function' && !['ios', 'android'].includes(this.api.getDeviceInfo().platform)) return this.fail('请在手机微信中使用加速度计数。');
+    } catch (_) { return this.fail('暂时无法使用加速度计数。'); }
     this.fsm = new SitupFSM(options); this.active = false; this.auxMessage = '';
     const token = this.epoch; const valid = () => token === this.epoch && ownership.owns(this);
     this.accelListener = (raw) => {
       if (!valid() || !this.active) return;
-      if (!validVector(raw)) return this.fail('加速度信号异常，已使用触屏。');
+      if (!validVector(raw)) return this.fail('无法读取加速度数据。');
       this.lastAccelAt = Date.now(); const signal = this.fsm.feedAcceleration(raw, this.lastAccelAt);
       this.emit(signal);
       if (!valid()) return;
@@ -23,24 +23,24 @@ class SitupSource {
     };
     try {
       this.api.onAccelerometerChange(this.accelListener);
-      this.startTimeout = setTimeout(() => { if (valid()) this.fail('加速度启动超时，已使用触屏。'); }, 3000);
+      this.startTimeout = setTimeout(() => { if (valid()) this.fail('加速度计启动超时。'); }, 3000);
       this.api.startAccelerometer({ interval: 'game', success: () => {
         if (!valid()) { if (!ownership.needs('accelerometer')) this.api.stopAccelerometer({ fail() {} }); return; }
         clearTimeout(this.startTimeout); this.active = true; this.lastAccelAt = Date.now();
         this.watchdog = setInterval(() => {
           if (!valid()) return;
           const at = Date.now();
-          if (at - this.lastAccelAt > 3000) return this.fail('加速度信号中断，已使用触屏。');
+          if (at - this.lastAccelAt > 3000) return this.fail('加速度信号中断。');
           if (this.rotationActive && at - this.lastRotationAt > 1000) this.disableRotation('旋转信号中断，仅使用加速度；请回起始姿态。');
         }, 250);
-      }, fail: () => { if (valid()) this.fail('加速度启动失败，已使用触屏。'); } });
+      }, fail: () => { if (valid()) this.fail('无法开启加速度计。'); } });
       // 主传感器同步失败时不能继续启动辅助硬件。
       if (valid()) this.startRotation(valid);
-    } catch (_) { if (valid()) this.fail('加速度调用失败，已使用触屏。'); }
+    } catch (_) { if (valid()) this.fail('无法开启加速度计。'); }
   }
   emit(signal) { this.callbacks.signal({ ...signal, auxMessage: this.auxMessage }); }
   startRotation(valid) {
-    if (!this.supported(['startGyroscope', 'stopGyroscope', 'onGyroscopeChange', 'offGyroscopeChange'])) return this.disableRotation('旋转接口不可用，仅使用加速度检测。');
+    if (!this.supported(['startGyroscope', 'stopGyroscope', 'onGyroscopeChange', 'offGyroscopeChange'])) return this.disableRotation('无法使用旋转辅助，仅使用加速度计数。');
     this.rotationWanted = true; const auxToken = this.auxEpoch;
     const auxValid = () => valid() && this.rotationWanted && auxToken === this.auxEpoch;
     this.rotationListener = (raw) => {
@@ -59,7 +59,7 @@ class SitupSource {
         clearTimeout(this.rotationTimeout); this.rotationActive = true; this.lastRotationAt = Date.now(); this.fsm.setRotationAvailable(true);
         this.emit(this.fsm.snapshot(false));
       }, fail: () => { if (auxValid()) this.disableRotation('旋转启动失败，仅使用加速度检测。'); } });
-    } catch (_) { if (auxValid()) this.disableRotation('旋转接口调用失败，仅使用加速度检测。'); }
+    } catch (_) { if (auxValid()) this.disableRotation('无法开启旋转辅助，仅使用加速度计数。'); }
   }
   disableRotation(message) {
     this.auxEpoch += 1; this.rotationWanted = false; this.rotationActive = false; clearTimeout(this.rotationTimeout);

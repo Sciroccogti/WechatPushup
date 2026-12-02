@@ -7,16 +7,16 @@ class GyroSource {
     this.stop();
     ownership.claim(this); this.rotationWanted = true;
     const required = ['startGyroscope', 'stopGyroscope', 'onGyroscopeChange', 'offGyroscopeChange'];
-    if (!required.every((key) => typeof this.api[key] === 'function')) return this.fail('当前环境不支持完整陀螺仪接口，已使用触屏。');
-    if (typeof this.api.canIUse === 'function' && !required.every((key) => this.api.canIUse(key))) return this.fail('当前基础库不支持陀螺仪完整生命周期，已使用触屏。');
+    if (!required.every((key) => typeof this.api[key] === 'function')) return this.fail('当前设备无法使用陀螺仪计数。');
+    if (typeof this.api.canIUse === 'function' && !required.every((key) => this.api.canIUse(key))) return this.fail('当前微信版本无法使用陀螺仪计数。');
     try {
-      if (typeof this.api.getDeviceInfo === 'function' && !['ios', 'android'].includes(this.api.getDeviceInfo().platform)) return this.fail('陀螺仪计数请用Android/iPhone真机测试，工具内可用触屏。');
-    } catch (_) { return this.fail('无法确定传感器设备环境，已使用触屏。'); }
+      if (typeof this.api.getDeviceInfo === 'function' && !['ios', 'android'].includes(this.api.getDeviceInfo().platform)) return this.fail('请在手机微信中使用陀螺仪计数。');
+    } catch (_) { return this.fail('暂时无法使用陀螺仪计数。'); }
     const token = this.epoch; this.fsm = new GyroFSM(options); this.active = false;
     const valid = () => token === this.epoch && ownership.owns(this);
     this.listener = (raw) => {
       if (!valid() || !this.active) return;
-      if (!raw || !['x', 'y', 'z'].every((axis) => Number.isFinite(raw[axis]))) return this.fail('陀螺仪信号格式异常，已使用触屏。');
+      if (!raw || !['x', 'y', 'z'].every((axis) => Number.isFinite(raw[axis]))) return this.fail('无法读取陀螺仪数据。');
       this.lastFrameAt = Date.now();
       const result = this.fsm.feed(raw, this.lastFrameAt);
       this.callbacks.signal(result);
@@ -26,13 +26,13 @@ class GyroSource {
     };
     try {
       this.api.onGyroscopeChange(this.listener);
-      this.timeout = setTimeout(() => { if (valid()) this.fail('陀螺仪启动超时，已使用触屏。'); }, 3000);
+      this.timeout = setTimeout(() => { if (valid()) this.fail('陀螺仪启动超时。'); }, 3000);
       this.api.startGyroscope({ interval: 'game', success: () => {
         if (!valid()) { if (!ownership.needs('gyroscope')) this.api.stopGyroscope({ fail() {} }); return; }
         clearTimeout(this.timeout); this.active = true; this.lastFrameAt = Date.now();
-        this.watchdog = setInterval(() => { if (valid() && Date.now() - this.lastFrameAt > 3000) this.fail('未收到陀螺仪信号，已使用触屏。'); }, 250);
-      }, fail: () => { if (valid()) this.fail('陀螺仪启动失败，已使用触屏。'); } });
-    } catch (_) { if (valid()) this.fail('陀螺仪调用失败，已使用触屏。'); }
+        this.watchdog = setInterval(() => { if (valid() && Date.now() - this.lastFrameAt > 3000) this.fail('未收到陀螺仪信号。'); }, 250);
+      }, fail: () => { if (valid()) this.fail('无法开启陀螺仪。'); } });
+    } catch (_) { if (valid()) this.fail('无法开启陀螺仪。'); }
   }
   fail(message) { this.stop(); this.callbacks.fault(message); }
   configure(options) {

@@ -15,10 +15,10 @@ const STATES = { CALIBRATING: '校准中，请保持镜头无遮挡约 3 秒。'
 function initialOptical(allowSimulation) {
   return {
     mounted: false, cameraEpoch: 0, active: false, busy: false, privacyVisible: false, canCamera: false, capability: '',
-    allowSimulation: !!allowSimulation, source: '', state: 'IDLE', status: '主动开启相机测试，或使用模拟信号。',
+    allowSimulation: !!allowSimulation, source: '', state: 'IDLE', status: '开启相机后开始校准。',
     raw: '—', filtered: '—', baseline: '—', ratio: '—', progress: 0, testCount: 0,
     meter: 0, darkMarker: 41, lightMarker: 55, darkPercent: 62, lightPercent: 82,
-    darkValue: '—', lightValue: '—', frameInfo: '尚未接收到帧', device: ''
+    darkValue: '—', lightValue: '—'
   };
 }
 
@@ -111,16 +111,16 @@ function withOpticalPage(definition) {
                   this._newDetector('camera');
                   this.setData({ 'optical.cameraEpoch': token, 'optical.mounted': true });
                   this._cameraTimeout = setTimeout(() => {
-                    if (this._validOptical(token)) this._opticalFailure('相机初始化超时，请检查权限或使用触屏。');
+                  if (this._validOptical(token)) this._opticalFailure('相机开启超时，请检查权限后重试。');
                   }, DEFAULTS.startupTimeoutMs);
                 });
               },
               fail: () => { if (this._validOptical(token)) this._opticalFailure('未取得相机权限，可在权限设置中允许后重试。'); }
             });
           },
-          fail: () => { if (this._validOptical(token)) this._opticalFailure('未完成隐私授权，请检查小程序后台相机用途配置。'); }
+          fail: () => { if (this._validOptical(token)) this._opticalFailure('未完成隐私授权。请阅读隐私保护指引后重试。'); }
         });
-      } catch (_) { if (this._validOptical(token)) this._opticalFailure('相机授权调用失败，请使用触屏。'); }
+    } catch (_) { if (this._validOptical(token)) this._opticalFailure('无法完成相机授权，请检查相机权限后重试。'); }
     },
     presentPrivacy(resolve) {
       if (!this._visible || !this.data.optical.busy) return resolve({ event: 'disagree' });
@@ -136,7 +136,7 @@ function withOpticalPage(definition) {
     },
     rejectPrivacy() { this._opticalFailure('已取消隐私授权。'); },
     openPrivacy() {
-      if (typeof wx.openPrivacyContract === 'function') wx.openPrivacyContract({ fail: () => wx.showToast({ title: '请先配置小程序隐私保护指引', icon: 'none' }) });
+      if (typeof wx.openPrivacyContract === 'function') wx.openPrivacyContract({ fail: () => wx.showToast({ title: '暂时无法打开隐私保护指引', icon: 'none' }) });
     },
     openCameraSettings() { wx.openSetting({ fail: () => wx.showToast({ title: '请检查系统对微信的相机权限', icon: 'none' }) }); },
     _currentCameraEvent(event) {
@@ -147,7 +147,7 @@ function withOpticalPage(definition) {
       const token = this._opticalEpoch;
       try {
         const context = wx.createCameraContext();
-        if (!context || typeof context.onCameraFrame !== 'function') return this._opticalFailure('当前相机上下文不支持取帧。');
+        if (!context || typeof context.onCameraFrame !== 'function') return this._opticalFailure('当前设备无法使用光学计数。');
         const listener = context.onCameraFrame((frame) => {
           if (!this._validOptical(token) || !this.data.optical.active || this._source !== 'camera') return;
           const at = Date.now();
@@ -156,11 +156,10 @@ function withOpticalPage(definition) {
           this._lastSampleAt = at;
           try {
             const signal = getLuminance(frame);
-            this._frameInfo = frame.width + ' × ' + frame.height + ' · 仅内存亮度抽样';
             this._ingestOptical(signal.value, at);
-          } catch (_) { if (this._validOptical(token)) this._opticalFailure('图像帧格式异常，请使用触屏。'); }
+          } catch (_) { if (this._validOptical(token)) this._opticalFailure('无法读取相机画面，请重新开启相机后重试。'); }
         });
-        if (!listener || typeof listener.start !== 'function' || typeof listener.stop !== 'function') return this._opticalFailure('当前帧监听器能力不完整。');
+        if (!listener || typeof listener.start !== 'function' || typeof listener.stop !== 'function') return this._opticalFailure('当前设备无法使用光学计数。');
         this._cameraListener = listener;
         listener.start({
           success: () => {
@@ -170,14 +169,14 @@ function withOpticalPage(definition) {
             this.setData({ 'optical.active': true, 'optical.busy': false });
             if (definition.onOpticalStarted) definition.onOpticalStarted.call(this);
             this._frameWatchdog = setInterval(() => {
-              if (this._validOptical(token) && Date.now() - this._lastFrameAt > DEFAULTS.silenceTimeoutMs) this._opticalFailure('超过 3 秒没有相机帧，请重试或使用触屏。');
+              if (this._validOptical(token) && Date.now() - this._lastFrameAt > DEFAULTS.silenceTimeoutMs) this._opticalFailure('未收到相机画面，请重新开启相机后重试。');
             }, 250);
           },
-          fail: () => { if (this._validOptical(token)) this._opticalFailure('启动相机帧监听失败。'); }
+          fail: () => { if (this._validOptical(token)) this._opticalFailure('无法读取相机画面，请重新开启相机后重试。'); }
         });
-      } catch (_) { if (this._validOptical(token)) this._opticalFailure('相机初始化失败。'); }
+      } catch (_) { if (this._validOptical(token)) this._opticalFailure('无法开启相机，请检查权限后重试。'); }
     },
-    onCameraError(event) { if (this._visible && this._currentCameraEvent(event) && this.data.optical.mounted) this._opticalFailure('相机报错，请检查小程序及系统权限。'); },
+    onCameraError(event) { if (this._visible && this._currentCameraEvent(event) && this.data.optical.mounted) this._opticalFailure('相机无法使用，请检查微信的相机权限后重试。'); },
     onCameraStop(event) { if (this._currentCameraEvent(event) && this._visible && this.data.optical.mounted) this._opticalFailure('相机被系统中断。'); },
     _opticalFailure(message) {
       this._releaseOptical(false);
@@ -203,8 +202,7 @@ function withOpticalPage(definition) {
           'optical.ratio': result.ratio === null ? '—' : result.ratio.toFixed(2), 'optical.progress': result.calibrationProgress,
           'optical.meter': result.ratio === null ? 0 : Math.max(0, Math.min(100, result.ratio / 1.5 * 100)),
           'optical.darkValue': result.baseline === null ? '—' : number(result.baseline * this._settings.darkRatio),
-          'optical.lightValue': result.baseline === null ? '—' : number(result.baseline * this._settings.lightRatio),
-          'optical.frameInfo': this._source === 'camera' ? this._frameInfo : '模拟信号 · 不代表手机实测'
+          'optical.lightValue': result.baseline === null ? '—' : number(result.baseline * this._settings.lightRatio)
         });
       }
       if (result.issue && !this._faultDelivered) {
@@ -247,7 +245,7 @@ function withOpticalPage(definition) {
       this._prefs = new PreferencesStore(wx);
       this._readSettings();
       const capability = inspectCapabilities(wx);
-      this.setData({ 'optical.canCamera': capability.canCamera, 'optical.capability': capability.reason, 'optical.device': capability.device + ' · 微信 ' + capability.version + ' / 基础库 ' + capability.base });
+      this.setData({ 'optical.canCamera': capability.canCamera, 'optical.capability': capability.reason });
       if (definition.onLoad) definition.onLoad.call(this, options);
     },
     onShow() {

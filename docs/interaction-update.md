@@ -122,3 +122,11 @@ npm.cmd run check:wechat
 131 项测试、静态检查和微信模板样式编译通过。新增回归覆盖暂停恢复、清零、提前换组、低冷却光学周期、切换到触屏和陀螺仪候选阶段补点。
 
 改动文件为 `miniprogram/domain/counter/manager.js`、三种传感器的 `miniprogram/domain/{optical,gyro,situp}/fsm.js`、`miniprogram/services/{training-page,optical-page,gyro-source,situp-source}.js`、`tests/touch-interaction.test.js`、`miniprogram/config/app.js`、`package.json`、`README.md`、`AGENTS.md` 和本说明。
+
+## 0.6.10 正式界面文案清理
+
+清理首页、计数方式、训练和传感器设置的开发阶段备注。训练界面显示校准及计数状态，传感器设置提供调参所需的读数与计数演示。权限、设备兼容性和记录异常提示现在使用用户可理解的说明。硬件验证进度见 [验证记录](validation-results.md)。
+
+运行上面的三条 PowerShell 检查命令。131 项测试、静态检查和微信模板样式编译通过。另用模拟环境核对了三种传感器不可用时切换触屏的提示，以及隐私授权失败时的文案。微信真机上的界面显示待复核。
+
+修改文件为 `miniprogram/pages/{home,training}/index.{wxml,wxss}`、`miniprogram/pages/{settings,calibration}/index.json`、`miniprogram/pages/count-mode/controller.js`、`miniprogram/pages/statistics/index.wxml`、`miniprogram/templates/{optical,optical-settings}.wxml`、`miniprogram/services/{training-page,camera-capabilities,optical-page,gyro-source,situp-source,storage/record-document}.js`、`miniprogram/domain/records/query.js`、`miniprogram/config/app.js`、`package.json`、`README.md`、`AGENTS.md` 和本说明。

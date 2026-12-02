@@ -40,10 +40,10 @@ class RecordDocument {
         doc = normalizeDocument({ ...raw, results });
       } else throw new Error('UNSUPPORTED_RECORD_VERSION');
       this.value = doc;
-      try { this._cleanup(raw); } catch (_) { this.warning = '训练数据可读取，但临时分块未能清理；保存前将重试。'; this._cleanupPending = true; }
+      try { this._cleanup(raw); } catch (_) { this.warning = '暂时无法更新训练记录，请稍后重试。'; this._cleanupPending = true; }
     } catch (_) {
       this.locked = true; this.value = freshRecords();
-      this.warning = '训练数据损坏、分块缺失或版本不受支持，已保留原数据并停止写入。';
+      this.warning = '无法读取训练记录。已保留原数据并暂停保存新记录。';
     }
     return clone(this.value);
   }
@@ -85,7 +85,7 @@ class RecordDocument {
     }
     this.value = validated; this._manifest = manifest;
     try { this._cleanup(manifest); this.warning = ''; this._cleanupPending = false; }
-    catch (_) { this.warning = '训练数据已保存，旧临时分块稍后清理。'; this._cleanupPending = true; }
+    catch (_) { this.warning = '训练记录已保存。'; this._cleanupPending = true; }
     return true;
   }
 }

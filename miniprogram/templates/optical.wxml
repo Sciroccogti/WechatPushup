@@ -1,21 +1,21 @@
 <template name="optical-panel">
   <view class="opt-panel {{compact ? 'opt-panel-compact' : ''}}">
     <view class="opt-title">{{allowSimulation ? '实时光学测试' : '光学信号'}}</view>
-    <view class="opt-hint">前置摄像头仅在本机提取亮度，不拍照、不录像、不保存或上传画面。功能待真机验证。</view>
+    <view class="opt-hint">前置摄像头仅在本机检测亮度，不拍照、不录像、不保存或上传画面。</view>
     <camera wx:if="{{mounted}}" class="opt-camera" data-session="{{cameraEpoch}}" device-position="front" flash="off" frame-size="small" mode="normal" bindinitdone="onCameraReady" binderror="onCameraError" bindstop="onCameraStop"></camera>
-    <view wx:if="{{compact}}" class="opt-compact-readout">光学 + 触屏<view>{{state}} · 亮度比 {{ratio}}</view></view>
-    <view wx:else class="opt-placeholder">摄像头未开启</view>
+    <view wx:if="{{compact}}" class="opt-compact-readout">{{busy ? '正在开启相机' : state === 'CALIBRATING' ? '正在校准光学计数' : '光学计数已开启，可触屏补数'}}</view>
+    <view wx:elif="{{!mounted}}" class="opt-placeholder">摄像头未开启</view>
     <view class="opt-row">
       <button class="opt-button opt-primary" bindtap="startOptical" disabled="{{busy || !canCamera}}">{{active ? '重新开启相机' : '开启前置摄像头'}}</button>
       <button class="opt-button" bindtap="stopOptical" disabled="{{!active && !busy}}">停止</button>
     </view>
     <view wx:if="{{capability}}" class="opt-hint">{{capability}}</view>
     <view wx:if="{{allowSimulation}}" class="opt-row">
-      <button class="opt-button" bindtap="startOpticalSimulation">播放模拟周期</button>
+      <button class="opt-button" bindtap="startOpticalSimulation">查看计数演示</button>
       <button class="opt-button" bindtap="openCameraSettings">权限设置</button>
     </view>
     <view class="opt-status">{{status}}</view>
-    <view class="opt-hint">{{source === 'simulation' ? '模拟信号 · 非真机' : '相机亮度（0–255，非 lux）'}} · {{state}}</view>
+    <view class="opt-hint">{{source === 'simulation' ? '演示亮度' : '相机亮度（0–255）'}}</view>
     <view class="opt-grid">
       <view><text class="opt-label">原始 / 平滑</text><text class="opt-value">{{raw}} / {{filtered}}</text></view>
       <view><text class="opt-label">基准亮度</text><text class="opt-value">{{baseline}}</text></view>
@@ -24,7 +24,7 @@
     </view>
     <view class="opt-meter"><view class="opt-meter-fill" style="width: {{meter}}%;"></view><view class="opt-marker opt-dark-marker" style="left: {{darkMarker}}%;"></view><view class="opt-marker opt-light-marker" style="left: {{lightMarker}}%;"></view></view>
     <view class="opt-hint">遮挡 ≤ {{darkPercent}}%（{{darkValue}}） / 恢复 ≥ {{lightPercent}}%（{{lightValue}}）</view>
-    <view class="opt-hint">{{frameInfo}} · 校准 {{progress}}%</view>
+    <view wx:if="{{active && state === 'CALIBRATING'}}" class="opt-hint">校准 {{progress}}%</view>
     <view class="opt-row">
       <button class="opt-button" bindtap="recalibrateOptical" disabled="{{!active}}">重新校准</button>
       <button class="opt-button" bindtap="clearOpticalTest">清零测试次数</button>

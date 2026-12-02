@@ -14,5 +14,4 @@
   </view>
   <view wx:if="{{storageWarning}}" class="opt-warning">{{storageWarning}}</view>
   <navigator class="record-link" url="/pages/history/index" open-type="switchTab" hover-class="button-hover"><view><view class="section-title">训练足迹</view><view class="section-caption">查看记录与近期变化</view></view><text class="tile-arrow" aria-hidden="true">›</text></navigator>
-  <view class="muted availability">三个计次项目支持触屏与传感器，平板支撑使用计时器。自动检测为实验功能，效果待真机验证。</view>
 </view>
