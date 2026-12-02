@@ -42,20 +42,21 @@
 .training-sort { font-size: 23rpx; padding: 18rpx; background: #e8eef7; border-radius: 20rpx; color: #3e5a7c; }
 .training-touch-surface { min-height: 57vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30rpx 10rpx; text-align: center; }
 .training-active .training-touch-surface { min-height: 60vh; }
-.training-purpose { font-size: 25rpx; color: #526985; }
+.training-purpose { font-size: 25rpx; color: #182e49; }
 .training-phase { margin-top: 16rpx; padding: 6rpx 22rpx; border: 1rpx solid #d8e5f8; border-radius: 28rpx; background: #edf4ff; color: #245dbe; font-size: 24rpx; }
 .training-count { font-size: 180rpx; font-weight: 700; line-height: 1.3; margin-top: 24rpx; font-variant-numeric: tabular-nums; }
 .training-unit { margin-left: 14rpx; font-size: 30rpx; font-weight: 400; }
-.training-target { color: #526985; font-size: 27rpx; }
+.training-target { color: #182e49; font-size: 27rpx; }
 .training-touch-hint { margin-top: 38rpx; font-size: 31rpx; font-weight: 600; }
-.training-touch-detail { margin-top: 12rpx; font-size: 23rpx; color: #526985; }
-.training-metrics { display: flex; width: 100%; justify-content: space-around; margin-top: 40rpx; font-size: 26rpx; color: #3e5a7c; }
+.training-touch-detail { margin-top: 12rpx; font-size: 23rpx; color: #182e49; }
+.training-metrics { display: flex; width: 100%; justify-content: space-around; margin-top: 40rpx; font-size: 26rpx; color: #182e49; }
 .training-controls { padding-bottom: 10rpx; }
-.training-action-status { margin-top: 18rpx; font-size: 25rpx; color: #245dbe; text-align: center; min-height: 40rpx; }
+.training-action-status { margin-top: 18rpx; font-size: 25rpx; color: #182e49; text-align: center; min-height: 40rpx; }
 .training-setup { padding: 22rpx; background: #fff; border: 1rpx solid #e3eaf4; border-radius: 28rpx; }
 .training-controls .opt-button { background: #e8eef7; color: #3e5a7c; }
 .training-controls .opt-primary { background: #bd4618; color: #fff; }
-.training-sensor-readout { font-size: 22rpx; color: #526985; text-align: center; padding: 10rpx; }
+.training-sensor-readout, .training-sensor-dock .opt-compact-readout { color: #182e49; }
+.training-sensor-readout { font-size: 22rpx; text-align: center; padding: 10rpx; }
 .training-empty { margin-top: 38rpx; }
 /* 训练/休息页使用大触区，覆盖全局小号光学工具按钮的尺寸。 */
 .training-controls .opt-row { margin-top: 24rpx; align-items: stretch; }
@@ -88,7 +89,8 @@
 .training-prestart .training-setup .opt-button { min-height: 88rpx; padding: 12rpx 8rpx; font-size: 26rpx; border-radius: 20rpx; }
 .setup-hint { font-size: 22rpx; color: #526985; line-height: 1.5; margin-top: 8rpx; text-align: center; }
 .training-utilities { display: flex; justify-content: space-between; align-items: center; }
-.training-utility { min-height: 72rpx; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12rpx; background: transparent; color: #245dbe; font-size: 24rpx; line-height: 1.4; }
+.training-utility { min-height: 72rpx; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12rpx; background: transparent; color: #182e49; font-size: 24rpx; line-height: 1.4; }
+.assessment-hint { color: #182e49; }
 .training-prestart .training-action-status { margin-top: 8rpx; font-size: 23rpx; line-height: 1.4; min-height: 32rpx; }
 .training-prestart .training-main-actions { margin-top: 12rpx; }
 .training-prestart .training-main-actions .training-start-button { margin-bottom: 0; }

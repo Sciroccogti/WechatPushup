@@ -1,21 +1,26 @@
-const PALETTE = Object.freeze(['#edf5ff', '#b6d4fa', '#dceaff', '#a9cdf7', '#e5f0ff', '#bfdafa', '#d2e4fc']);
 const RIPPLE_DURATION_MS = 1400;
-const brightness = (color) => {
-  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return null;
-  return [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => sum + weight * parseInt(color.slice(1 + index * 2, 3 + index * 2), 16), 0);
-};
+const INITIAL_COLOR = [242, 245, 250];
+const MID_COLOR = [200, 223, 248];
+const DARKEST_COLOR = [108, 160, 220];
+const EARLY_STEPS = 8;
+const MAX_STEPS = 100;
 
-function nextTouchFeedback(event, previousColor, random = Math.random) {
-  // 同一蓝色系内拉开相邻明暗，避免“换了颜色却看不出来”。
-  const previousBrightness = brightness(previousColor);
-  const distinct = PALETTE.filter((color) => previousBrightness === null || Math.abs(brightness(color) - previousBrightness) >= 18);
-  const colors = distinct.length ? distinct : PALETTE.filter((color) => color !== previousColor);
-  const value = random();
-  const index = Number.isFinite(value) ? Math.max(0, Math.min(colors.length - 1, Math.floor(value * colors.length))) : 0;
+function trainingFeedbackColor(count = 0) {
+  // 前几次更明显，之后细步加深，最深蓝色与文字仍有足够对比。
+  const step = Math.min(count, MAX_STEPS);
+  const early = step <= EARLY_STEPS;
+  const from = early ? INITIAL_COLOR : MID_COLOR;
+  const to = early ? MID_COLOR : DARKEST_COLOR;
+  const progress = early ? step / EARLY_STEPS : (step - EARLY_STEPS) / (MAX_STEPS - EARLY_STEPS);
+  const channels = from.map((value, index) => Math.round(value + (to[index] - value) * progress));
+  return '#' + channels.map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function touchFeedbackPoint(event) {
   const point = event && ((event.touches && event.touches[0]) || (event.changedTouches && event.changedTouches[0]));
   const x = point && point.clientX;
   const y = point && point.clientY;
-  return { color: colors[index], x: Number.isFinite(x) ? Math.max(0, x) + 'px' : '50vw', y: Number.isFinite(y) ? Math.max(0, y) + 'px' : '50vh' };
+  return { x: Number.isFinite(x) ? Math.max(0, x) + 'px' : '50vw', y: Number.isFinite(y) ? Math.max(0, y) + 'px' : '50vh' };
 }
 
-module.exports = { nextTouchFeedback, PALETTE, RIPPLE_DURATION_MS };
+module.exports = { trainingFeedbackColor, touchFeedbackPoint, RIPPLE_DURATION_MS };

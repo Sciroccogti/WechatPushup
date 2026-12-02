@@ -1,0 +1,24 @@
+# 0.6.6 训练背景逐次加深
+
+每次有效加数后，训练内容区立即切换到更深的蓝色。触屏、手动加数和传感器共用这一反馈，平板支撑每增加一秒也会加深背景。休息后进入下一组时，颜色从上一组结束时继续加深。开始新的一次训练时，从浅色重新开始。
+
+前8次使用较大的色差，之后逐次微调。第100次达到最深蓝 `#6ca0dc`，继续计数仍播放1.4秒水波。训练说明与状态文字使用深蓝 `#182e49`，在最深背景下的计算对比度约为5.0:1。暂停、撤销和清零时保留已达到的背景色。平板支撑没有增加秒数的轻触只播放水波。
+
+在项目根目录的 PowerShell 运行以下命令。
+
+```powershell
+npm.cmd test
+npm.cmd run check
+npm.cmd run check:wechat
+```
+
+125项测试、静态检查和微信 WXML/WXSS 编译通过。回归覆盖连续加深、传感器去重、平板逐秒反馈、跨组续色和最深背景下的文字对比度。微信真机上的逐次色差和动画流畅度待验证。
+
+改动文件如下。
+
+- `miniprogram/utils/touch-feedback.js`
+- `miniprogram/services/training-page.js`
+- `miniprogram/pages/training/index.wxss`
+- `tests/touch-interaction.test.js`
+- `miniprogram/config/app.js`、`package.json`
+- `AGENTS.md`、`README.md`、`docs/progressive-training-background.md`
