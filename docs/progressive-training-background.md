@@ -22,3 +22,11 @@ npm.cmd run check:wechat
 - `tests/touch-interaction.test.js`
 - `miniprogram/config/app.js`、`package.json`
 - `AGENTS.md`、`README.md`、`docs/progressive-training-background.md`
+
+## 0.6.7 色轮与计划目标
+
+2026-12-03。自由训练与能力测试使用蓝、紫、玫红、红、橙、黄、绿、青八种颜色。每10次走完一个色相，第10次显示最深色，第11次从下一色的浅档开始，色轮用完后循环。平板按运行秒数计算。
+
+计划训练每组使用一种颜色。背景按本组已完成量除以目标推进，完成目标时显示最深色，下一组从下一色的浅档开始。调整目标、撤销或清零后，背景按新进度重新计算。目标很大时，相邻两次可能显示同一色值，最终最深色在达标时出现。
+
+修改了 `miniprogram/utils/touch-feedback.js`、`miniprogram/services/training-page.js`、`tests/touch-interaction.test.js`、`miniprogram/config/app.js`、`package.json`、`AGENTS.md`、`README.md` 和本说明。沿用上方三条 PowerShell 命令，127 项测试、静态检查和微信模板样式编译通过。软件回归覆盖色轮循环、不同组目标、计时及最深档文字对比度。微信真机上的颜色和水波表现待验证。
