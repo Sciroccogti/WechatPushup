@@ -30,3 +30,9 @@ npm.cmd run check:wechat
 计划训练每组使用一种颜色。背景按本组已完成量除以目标推进，完成目标时显示最深色，下一组从下一色的浅档开始。调整目标、撤销或清零后，背景按新进度重新计算。目标很大时，相邻两次可能显示同一色值，最终最深色在达标时出现。
 
 修改了 `miniprogram/utils/touch-feedback.js`、`miniprogram/services/training-page.js`、`tests/touch-interaction.test.js`、`miniprogram/config/app.js`、`package.json`、`AGENTS.md`、`README.md` 和本说明。沿用上方三条 PowerShell 命令，127 项测试、静态检查和微信模板样式编译通过。软件回归覆盖色轮循环、不同组目标、计时及最深档文字对比度。微信真机上的颜色和水波表现待验证。
+
+## 0.6.8 加深色轮的最深档
+
+2026-12-03。八种颜色从原来的浅色起点加深至更深的终点。训练数字和提示随整页背景的亮度从深蓝调整为近黑或白色。
+
+修改文件为 `miniprogram/utils/touch-feedback.js`、`miniprogram/services/training-page.js`、`miniprogram/pages/training/index.wxml`、`miniprogram/pages/training/index.wxss`、`tests/touch-interaction.test.js`、`miniprogram/config/app.js`、`package.json`、`AGENTS.md`、`README.md` 及本说明。沿用上方 PowerShell 命令，127 项测试、静态检查和微信模板样式编译通过。自由训练色轮各档的文字对比度计算值均至少为 4.5:1。微信真机上的色差和水波效果待验证。

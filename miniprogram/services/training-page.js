@@ -1,5 +1,5 @@
 const { getExerciseViewById, getExerciseSelection } = require('../utils/exercise-view');
-const { trainingFeedbackColor, touchFeedbackPoint, RIPPLE_DURATION_MS } = require('../utils/touch-feedback');
+const { trainingFeedbackColor, trainingFeedbackTextColor, touchFeedbackPoint, RIPPLE_DURATION_MS } = require('../utils/touch-feedback');
 const { durationLabel } = require('../utils/time');
 const { CounterManager } = require('../domain/counter/manager');
 const { TrainingStore } = require('./training-store');
@@ -13,7 +13,7 @@ function createTrainingPage(surface) {
   return withOpticalPage({
     data: { exercise: null, count: 0, total: 0, selectedMode: 'touch', phase: 'idle', notice: '', blockedMessage: '',
       exercises: [], exerciseNames: [], exerciseIndex: 0, sortOptions: ['累计训练时长', '最近使用'], sortIndex: 0,
-      feedbackColor: trainingFeedbackColor(), touchRipples: [], groupSettingsOpen: false,
+      feedbackColor: trainingFeedbackColor(), feedbackTextColor: '#182e49', touchRipples: [], groupSettingsOpen: false,
       purpose: 'free', groupNumber: 1, groupCount: 1, target: '—', targetDraft: '', restSeconds: 0,
       elapsed: '0秒', groupRows: [], gyroAxisLabel: GYRO_AXES[0], gyro: { state: 'IDLE', x: '—', y: '—', z: '—', angle: '—' },
       motion: { state: 'IDLE', tilt: '—', auxiliary: '旋转辅助' } },
@@ -196,7 +196,11 @@ function createTrainingPage(surface) {
         const color = target === null
           ? trainingFeedbackColor(session.feedbackCount)
           : trainingFeedbackColor(values.count, target, session.index);
-        if (color !== this.data.feedbackColor) patch.feedbackColor = color;
+        if (color !== this.data.feedbackColor) {
+          patch.feedbackColor = color;
+          const textColor = trainingFeedbackTextColor(color);
+          if (textColor !== this.data.feedbackTextColor) patch.feedbackTextColor = textColor;
+        }
       }
       if (countIncreased && surface === 'training' && this._visible) this._showTouchFeedback(feedbackEvent, patch);
       else if (Object.keys(patch).length) this.setData(patch);

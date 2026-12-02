@@ -17,7 +17,9 @@ const contrast = (foreground, background) => {
     const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     return sum + linear * [0.2126, 0.7152, 0.0722][index];
   }, 0);
-  return (luminance(background) + 0.05) / (luminance(foreground) + 0.05);
+  const first = luminance(foreground);
+  const second = luminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 };
 const darker = (after, before) => contrast('#000000', after) < contrast('#000000', before);
 
@@ -220,7 +222,7 @@ test('平板计时每增加一秒更新背景，刷新/暂停/后台恢复不额
 test('自由训练每10次走完一种颜色，色轮转完后循环，每色最深档保留文字对比度', () => {
   const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'push-up' });
   page.startCounting();
-  const deepest = ['#659de0', '#a08ddd', '#cb7eaf', '#d88783', '#d9975e', '#c7a856', '#76ad79', '#57adae'];
+  const deepest = ['#194886', '#50368d', '#842c6c', '#8d3431', '#93450f', '#755812', '#24623b', '#1e6570'];
   let first;
   for (let count = 1; count <= 81; count += 1) {
     const previous = page.data.feedbackColor;
@@ -229,9 +231,10 @@ test('自由训练每10次走完一种颜色，色轮转完后循环，每色最
     if (count === 1) first = color;
     if (count > 1 && count % 10 === 1) assert.ok(darker(previous, color), '换色从浅色开始');
     else assert.ok(darker(color, previous), `第 ${count} 次须加深`);
+    assert.ok(contrast(page.data.feedbackTextColor, color) >= 4.5, `第 ${count} 次文字对比度不足`);
     if (count % 10 === 0) {
       assert.equal(color, deepest[count / 10 - 1]);
-      assert.ok(contrast('#182e49', color) >= 4.5);
+      assert.equal(page.data.feedbackTextColor, '#ffffff');
     }
   }
   assert.equal(page.data.count, 81);
@@ -266,18 +269,20 @@ test('计划训练按当前组目标加深，超过10次也在同一色至达标
   const initial = training.data.feedbackColor; training.onTouchStart(down(30, 60));
   assert.equal(training.data.count, 1); assert.equal(training.data.phase, 'rest');
   const last = training.data.feedbackColor;
-  assert.ok(darker(last, initial)); assert.equal(last, '#659de0'); assert.equal(training.data.touchRipples[0].id, 1);
+  assert.ok(darker(last, initial)); assert.equal(last, '#194886'); assert.equal(training.data.touchRipples[0].id, 1);
+  assert.equal(training.data.feedbackTextColor, '#ffffff');
   const rest = p.followRedirect(training); assert.equal(rest.data.touchRipples.length, 0);
   rest.nextGroup(); const next = p.followRedirect(rest);
   assert.equal(next.data.feedbackColor, '#f1eaff'); assert.equal(next.data.touchRipples.length, 0);
+  assert.equal(next.data.feedbackTextColor, '#182e49');
   next.onTargetInput({ detail: { value: '12' } }); next.applyTarget();
   for (let count = 1; count <= 12; count += 1) {
     const previous = next.data.feedbackColor;
     next.manualAdd();
     assert.ok(darker(next.data.feedbackColor, previous));
-    if (count < 12) assert.notEqual(next.data.feedbackColor, '#a08ddd');
+    if (count < 12) assert.notEqual(next.data.feedbackColor, '#50368d');
   }
-  assert.equal(next.data.feedbackColor, '#a08ddd'); assert.equal(next.data.phase, 'rest');
+  assert.equal(next.data.feedbackColor, '#50368d'); assert.equal(next.data.phase, 'rest');
   next.onUnload(); assert.equal(p.timers.size, 0);
 });
 
@@ -288,8 +293,8 @@ test('计划平板改用秒数计算背景，到目标秒数才显示最深色',
   const start = page.data.feedbackColor;
   h.advance(3000);
   assert.equal(page.data.count, 3); assert.ok(darker(page.data.feedbackColor, start));
-  assert.notEqual(page.data.feedbackColor, '#659de0');
+  assert.notEqual(page.data.feedbackColor, '#194886');
   h.advance(1000);
-  assert.equal(page.data.count, 4); assert.equal(page.data.feedbackColor, '#659de0'); assert.equal(page.data.phase, 'rest');
+  assert.equal(page.data.count, 4); assert.equal(page.data.feedbackColor, '#194886'); assert.equal(page.data.phase, 'rest');
   page.onUnload(); assert.equal(h.timers.size, 0);
 });
