@@ -1,10 +1,8 @@
 const SOURCES = ['touch', 'optical', 'gyro', 'motion'];
+const COUNT_INTERVAL_MS = 600;
 
 class CounterManager {
-  constructor(options) {
-    this.minIntervalMs = options && options.minIntervalMs !== undefined ? options.minIntervalMs : 600;
-    this.touchIntervalMs = 600;
-    this.mergeWindowMs = 600;
+  constructor() {
     this.reset();
   }
   start(source) {
@@ -16,17 +14,16 @@ class CounterManager {
   pause() { this.running = false; this.held = false; }
   resume() { if (this.source) this.running = true; }
   stop() { this.pause(); this.source = null; }
-  reset() { this.count = 0; this.running = false; this.source = null; this.lastAt = -Infinity; this.lastTouchAt = -Infinity; this.lastSource = null; this.held = false; }
-  addCount(source, at) {
+  reset() { this.count = 0; this.running = false; this.source = null; this.lastAt = -Infinity; this.lastTouchAt = -Infinity; this.held = false; }
+  addCount(source, at, cycleStartedAt) {
     if (!this.running || !Number.isFinite(at)) return false;
     if (source !== 'manual') {
       if (source !== 'touch' && source !== this.source) return false;
-      if (source === 'touch' && at - this.lastTouchAt < this.touchIntervalMs) return false;
-      const interval = this.lastSource !== source ? this.mergeWindowMs : this.minIntervalMs;
-      if (at - this.lastAt < interval) return false;
+      if (at - this.lastAt < COUNT_INTERVAL_MS) return false;
+      if (source !== 'touch' && Number.isFinite(cycleStartedAt) && this.lastTouchAt >= cycleStartedAt) return false;
     }
     this.count += 1;
-    if (source !== 'manual') { this.lastAt = at; this.lastSource = source; }
+    if (source !== 'manual') this.lastAt = at;
     if (source === 'touch') this.lastTouchAt = at;
     return true;
   }

@@ -191,7 +191,7 @@ function withOpticalPage(definition) {
       if (!this._validOptical(token)) return;
       if (result.counted) {
         this.setData({ 'optical.testCount': this.data.optical.testCount + 1 });
-        if (definition.onOpticalCount) definition.onOpticalCount.call(this, at);
+        if (definition.onOpticalCount) definition.onOpticalCount.call(this, at, result.cycleStartedAt);
         if (!this._validOptical(token)) return;
       }
       if (result.counted || at - this._lastRenderAt >= 200 || result.state !== this.data.optical.state) {

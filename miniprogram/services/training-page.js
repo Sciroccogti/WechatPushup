@@ -24,7 +24,6 @@ function createTrainingPage(surface) {
       this._motion = new SitupSource(wx, {
         signal: (signal) => {
           if (!this._visible) return;
-          if (signal.state === 'READY' && this._sensorTouchCycle === 'motion') this._sensorTouchCycle = null;
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('motion');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('motion');
           const at = Date.now();
@@ -33,13 +32,12 @@ function createTrainingPage(surface) {
             this.setData({ motion: { state: signal.state, tilt: signal.tilt.toFixed(1), auxiliary: signal.rotationAvailable ? '旋转辅助已接入' : '仅加速度' }, notice: signal.auxMessage || '' });
           }
         },
-        count: (at) => this._acceptCount('motion', at), fault: (message) => this._fallbackTouch(message)
+        count: (at, cycleStartedAt) => this._acceptCount('motion', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
       this._gyro = new GyroSource(wx, {
         signal: (signal) => {
           if (!this._visible) return;
           const at = Date.now();
-          if (signal.state === 'READY' && this._sensorTouchCycle === 'gyro') this._sensorTouchCycle = null;
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('gyro');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('gyro');
           if (!this._gyroRenderAt || at - this._gyroRenderAt >= 200 || signal.counted) {
@@ -47,7 +45,7 @@ function createTrainingPage(surface) {
             this.setData({ gyro: { state: signal.state, x: signal.rates.x.toFixed(2), y: signal.rates.y.toFixed(2), z: signal.rates.z.toFixed(2), angle: signal.angle.toFixed(2) } });
           }
         },
-        count: (at) => this._acceptCount('gyro', at), fault: (message) => this._fallbackTouch(message)
+        count: (at, cycleStartedAt) => this._acceptCount('gyro', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
       this.setData({ exercise });
       this._opticalAllowed = !!exercise && exercise.sensor === 'optical';
@@ -70,6 +68,9 @@ function createTrainingPage(surface) {
         try { this._session = beginSession(exercise, purpose, plan, Date.now()); }
         catch (_) { return this.setData({ blockedMessage: '已有训练未结束，请返回原训练或结束后再开始。' }); }
       }
+      // 同一次训练的去重时间跨组、跨训练页和休息页共享。
+      if (this._session.counterManager) this._counter = this._session.counterManager;
+      else this._session.counterManager = this._counter;
       this._autoStart = params.autostart === '1' && this._session.state === 'ready';
       this._syncSession();
     },
@@ -168,7 +169,6 @@ function createTrainingPage(surface) {
     },
     _stopSensors() {
       this._preparingSensor = false;
-      this._sensorTouchCycle = null;
       this._releaseOptical(!this._visible);
       if (this._gyro) this._gyro.stop();
       if (this._motion) this._motion.stop();
@@ -235,12 +235,11 @@ function createTrainingPage(surface) {
       const session = this._session;
       if (session.state !== 'working') session.start(Date.now(), mode);
       this._preparingSensor = false;
-      this._sensorTouchCycle = null;
       if (!session.modes.includes(mode)) session.modes.push(mode);
       session.lastMode = mode;
       if (!this.data.exercise.isTimed) {
-        this._counter.reset(); this._counter.count = session.current().actual;
-        this._counter.minIntervalMs = mode === 'touch' ? 600 : 0; this._counter.start(mode);
+        this._counter.count = session.current().actual;
+        this._counter.start(mode);
       }
       this.setData({ selectedMode: mode, phase: 'running', notice: '' }); this._syncSession(); return true;
     },
@@ -258,11 +257,10 @@ function createTrainingPage(surface) {
     onOpticalStarting() { if (this._gyro) this._gyro.stop(); if (this._motion) this._motion.stop(); this._pauseForCalibration('optical'); },
     onOpticalStarted() { this.setData({ phase: 'calibrating' }); },
     onOpticalSignal(signal) {
-      if (signal.state === 'READY' && this._sensorTouchCycle === 'optical') this._sensorTouchCycle = null;
       if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('optical');
       if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('optical');
     },
-    onOpticalCount(at) { this._acceptCount('optical', at); },
+    onOpticalCount(at, cycleStartedAt) { this._acceptCount('optical', at, { cycleStartedAt }); },
     onOpticalFault(message) { this._fallbackTouch(message); },
     onOpticalStopped() { this._preparingSensor = false; if (this._session) { this._session.pause(Date.now()); this._flushUsage(true); this._syncSession(); } },
     startGyro() {
@@ -313,9 +311,8 @@ function createTrainingPage(surface) {
       if (this._session.state === 'ready') this._session.start(Date.now(), 'manual');
       if (this._session.finishSet(Date.now(), true)) { this._stopSensors(); this._syncSession(); }
     },
-    _acceptCount(source, at, event) {
-      if (source === this._sensorTouchCycle) { this._sensorTouchCycle = null; return; }
-      if (!this._session || this._session.state !== 'working' || !this._counter.addCount(source, at)) return;
+    _acceptCount(source, at, { event, cycleStartedAt } = {}) {
+      if (!this._session || this._session.state !== 'working' || !this._counter.addCount(source, at, cycleStartedAt)) return;
       if (this._session.add(at)) { if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(event); }
     },
     onTouchStart(event) {
@@ -331,9 +328,6 @@ function createTrainingPage(surface) {
       }
       if (this._session.state !== 'working') return;
       if (this._counter.touchStart(Date.now(), event.touches ? event.touches.length : 0)) {
-        if (this.data.selectedMode === 'optical' && this._fsm && (['DARK', 'LIGHT'].includes(this._fsm.state) || this._fsm.darkAt !== null)) this._sensorTouchCycle = 'optical';
-        if (this.data.selectedMode === 'gyro' && this._gyro.fsm && ['OUT', 'BACK'].includes(this._gyro.fsm.state)) this._sensorTouchCycle = 'gyro';
-        if (this.data.selectedMode === 'motion' && this._motion.fsm && ['OUT', 'BACK'].includes(this._motion.fsm.state)) this._sensorTouchCycle = 'motion';
         this._session.add(Date.now());
         if (!this._session.modes.includes('touch')) this._session.modes.push('touch');
         if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(event);
@@ -342,7 +336,7 @@ function createTrainingPage(surface) {
     onTouchEnd(event) { const remaining = event.touches ? event.touches.length : 0; this._counter.touchEnd(remaining); if (!remaining) this._timerTouchHeld = false; },
     onTouchCancel() { this._counter.touchEnd(0); this._timerTouchHeld = false; },
     preventTouchMove() {},
-    manualAdd(event) { this._acceptCount('manual', Date.now(), event); },
+    manualAdd(event) { this._acceptCount('manual', Date.now(), { event }); },
     undoCount() { if (this._session && this._session.undo(Date.now())) { this._counter.undoCount(); this._syncSession(); } },
     resetCount() {
       if (!this._session || this._session.state !== 'working' || this.data.exercise.isTimed) return;

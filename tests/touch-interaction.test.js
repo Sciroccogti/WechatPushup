@@ -5,7 +5,8 @@ const path = require('node:path');
 const { CounterManager } = require('../miniprogram/domain/counter/manager');
 const { trainingFeedbackColor, touchFeedbackPoint, RIPPLE_DURATION_MS } = require('../miniprogram/utils/touch-feedback');
 const { createRuntime } = require('./helpers/runtime');
-const { PREFERENCES_KEY } = require('../miniprogram/services/preferences');
+const { PREFERENCES_KEY, PreferencesStore } = require('../miniprogram/services/preferences');
+const { DEFAULT_OPTICAL } = require('../miniprogram/config/optical');
 const { TrainingStore } = require('../miniprogram/services/training-store');
 const { situpSignal } = require('./helpers/situp-signal');
 const { trainingEvents } = require('./helpers/wxml-events');
@@ -23,15 +24,17 @@ const contrast = (foreground, background) => {
 };
 const darker = (after, before) => contrast('#000000', after) < contrast('#000000', before);
 
-test('触屏可与任一主要传感器同时计数，跨来源600ms合并且保留长按/多点约束', () => {
-  for (const sensor of ['optical', 'gyro']) {
-    const counter = new CounterManager({ minIntervalMs: 0 }); counter.start(sensor);
+test('触屏与各传感器在同源和跨源时均执行600ms间隔，长按与多点仍受限', () => {
+  for (const sensor of ['optical', 'gyro', 'motion']) {
+    const counter = new CounterManager(); counter.start(sensor);
     assert.equal(counter.addCount(sensor, 0), true);
+    assert.equal(counter.addCount(sensor, 599), false);
     assert.equal(counter.touchStart(100, 1), false); counter.touchEnd(0);
     assert.equal(counter.touchStart(600, 1), true);
     assert.equal(counter.touchStart(2000, 1), false); // 按住仍不连加。
     assert.equal(counter.addCount(sensor, 1000), false);
     assert.equal(counter.addCount(sensor, 1200), true);
+    assert.equal(counter.addCount(sensor, 1799), false);
     counter.touchEnd(0);
     assert.equal(counter.touchStart(2000, 2), false); counter.touchEnd(1);
     assert.equal(counter.touchStart(2100, 1), false); counter.touchEnd(0);
@@ -39,6 +42,52 @@ test('触屏可与任一主要传感器同时计数，跨来源600ms合并且保
     assert.equal(counter.source, sensor); assert.equal(counter.getCount(), 4);
     assert.equal(counter.addCount(sensor === 'gyro' ? 'optical' : 'gyro', 3000), false);
   }
+});
+
+test('同一训练暂停恢复或清零时保留触屏间隔，600ms边界可再次计数', () => {
+  const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'push-up' });
+  const tap = () => { page.onTouchStart(down()); page.onTouchEnd(up); };
+  page.startCounting(); tap(); h.advance(100);
+  page.pauseCounting(); page.startCounting(); tap();
+  assert.equal(page.data.count, 1);
+  h.advance(499); tap(); assert.equal(page.data.count, 1);
+  h.advance(1); tap(); assert.equal(page.data.count, 2);
+  page.resetCount(); tap(); assert.equal(page.data.count, 0);
+  h.advance(600); tap(); assert.equal(page.data.count, 1);
+  page.onUnload();
+});
+
+test('计划训练提前结束休息后，下一组仍受上一组末次有效触屏的间隔限制', () => {
+  const h = createRuntime();
+  new TrainingStore(h.wx).saveAssessment('push-up', 20, h.now());
+  const page = h.openPage('training', { exerciseId: 'push-up', purpose: 'plan' });
+  page.onTargetInput({ detail: { value: '1' } }); page.applyTarget();
+  page.startCounting(); page.onTouchStart(down()); page.onTouchEnd(up);
+  assert.equal(page.data.phase, 'rest');
+  const rest = h.followRedirect(page);
+  h.advance(100); rest.nextGroup();
+  const next = h.followRedirect(rest);
+  assert.equal(next.data.groupNumber, 2);
+  next.onTouchStart(down()); next.onTouchEnd(up);
+  assert.equal(next.data.count, 0);
+  h.advance(500); next.onTouchStart(down()); next.onTouchEnd(up);
+  assert.equal(next.data.count, 1);
+  next.onUnload();
+});
+
+test('调低光学冷却后400ms的第二周期仍被训练计数器拦下，切到触屏保留时间窗', () => {
+  const h = createRuntime();
+  new PreferencesStore(h.wx).saveOptical({ ...DEFAULT_OPTICAL, alpha: 1, cooldownMs: 300, minDarkMs: 100, minLightMs: 100 });
+  const page = h.openPage('training', { exerciseId: 'push-up', mode: 'optical' });
+  page.startCounting(); page.onCameraReady(); h.hold(160, 3500);
+  const cycle = () => { h.hold(30, 200); h.hold(160, 200); };
+  cycle(); assert.equal(page.data.count, 1);
+  cycle(); assert.equal(page.data.optical.testCount, 2); assert.equal(page.data.count, 1);
+  page.selectTouch(); page.onTouchStart(down()); page.onTouchEnd(up);
+  assert.equal(page.data.count, 1);
+  h.advance(100); page.onTouchStart(down()); page.onTouchEnd(up);
+  assert.equal(page.data.count, 2);
+  page.onUnload();
 });
 
 test('光学遮挡中的触屏计数不会停止相机，超过600ms后该周期的恢复事件仍不重复加数', () => {
@@ -67,6 +116,19 @@ test('深蹲的陀螺仪周期中可触屏补数，回程不会重复计数', ()
     assert.equal(page.data.count, 2); assert.equal(h.calls.camera, 0);
     page.onUnload(); assert.equal(h.timers.size, 0);
   }
+});
+
+test('陀螺仪尚在确认候选动作时的补点和后来完成的同一周期合并', () => {
+  const h = createRuntime(); const page = h.openPage('training', { exerciseId: 'squat', mode: 'gyro' });
+  const hold = (x, ms) => { for (let at = 0; at < ms; at += 20) { h.gyro({ x, y: 0, z: 0 }); h.advance(20); } };
+  page.startCounting(); hold(0, 1400); hold(1, 60);
+  assert.equal(page._gyro.fsm.state, 'READY'); assert.ok(page._gyro.fsm.candidate);
+  page.onTouchStart(down()); page.onTouchEnd(up);
+  hold(1, 640); hold(0, 200); hold(-1, 700); hold(0, 800);
+  assert.equal(page.data.count, 1);
+  hold(1, 700); hold(0, 200); hold(-1, 700); hold(0, 800);
+  assert.equal(page.data.count, 2);
+  page.onUnload();
 });
 
 test('三项触屏使用实际落点涟漪，整页背景换同色系色彩，长按与被忽略触摸不产生成功反馈', () => {

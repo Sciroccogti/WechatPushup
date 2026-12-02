@@ -102,3 +102,23 @@ npm.cmd run check:wechat
 删除 miniprogram/pages/exercises/index.wxml
 删除 miniprogram/pages/exercises/index.wxss
 ```
+
+## 0.6.9 计数去重复查
+
+旧版本的模拟中，暂停后100ms内重新点击会再加一次，缩短光学冷却后两个间隔400ms的检测周期都能入账。深蹲在陀螺仪候选阶段已经补点时，回程的确认也会再次加数。
+
+训练计数器统一要求相邻两次有效自动加数至少相隔600ms。暂停恢复、切换来源、清零和换组沿用同一次训练的时间窗。传感器继续执行其状态机的周期与冷却检查，并将完成周期的起点传给计数器。该周期内若已有有效触屏计数，完成事件会合并，包括陀螺仪候选阶段。手动“+1”每按一次独立补数。
+
+间隔达到600ms且触屏早于传感器检测的周期起点时，同一个实际动作仍可能被分别计入。期间若确实完成两个独立动作，600ms内也只会入账一次。真机上的周期起点和识别效果待验证。
+
+在项目根目录用 PowerShell 运行以下检查。
+
+```powershell
+npm.cmd test
+npm.cmd run check
+npm.cmd run check:wechat
+```
+
+131 项测试、静态检查和微信模板样式编译通过。新增回归覆盖暂停恢复、清零、提前换组、低冷却光学周期、切换到触屏和陀螺仪候选阶段补点。
+
+改动文件为 `miniprogram/domain/counter/manager.js`、三种传感器的 `miniprogram/domain/{optical,gyro,situp}/fsm.js`、`miniprogram/services/{training-page,optical-page,gyro-source,situp-source}.js`、`tests/touch-interaction.test.js`、`miniprogram/config/app.js`、`package.json`、`README.md`、`AGENTS.md` 和本说明。

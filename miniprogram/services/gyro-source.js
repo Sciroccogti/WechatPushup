@@ -22,7 +22,7 @@ class GyroSource {
       this.callbacks.signal(result);
       if (!valid()) return;
       if (result.issue) return this.fail(result.issue);
-      if (result.counted) this.callbacks.count(this.lastFrameAt);
+      if (result.counted) this.callbacks.count(this.lastFrameAt, result.cycleStartedAt);
     };
     try {
       this.api.onGyroscopeChange(this.listener);

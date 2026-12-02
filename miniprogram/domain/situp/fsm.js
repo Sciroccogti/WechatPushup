@@ -96,7 +96,7 @@ class SitupFSM {
           const counted = rotationOK && at - this.cycleAt >= this.config.minCycleMs && at - this.lastCountAt >= this.config.cooldownMs;
           if (counted) this.lastCountAt = at;
           this.state = counted ? 'COUNT' : 'SETTLE'; this.quietAt = null;
-          return this.snapshot(counted);
+          return { ...this.snapshot(counted), cycleStartedAt: this.cycleAt };
         }
       } else this.returnAt = null;
     }

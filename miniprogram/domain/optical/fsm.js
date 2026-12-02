@@ -104,11 +104,12 @@ class OpticalFSM {
         }
         if (at - this.lightAt >= this.config.minLightMs) {
           const counted = at - this.lastCountAt >= this.config.cooldownMs;
+          const cycleStartedAt = this.darkAt;
           this.state = counted ? 'COUNT' : 'READY';
           if (counted) this.lastCountAt = at;
           this.darkAt = null;
           this.lightAt = null;
-          return this.snapshot(counted, raw);
+          return { ...this.snapshot(counted, raw), cycleStartedAt };
         }
       } else {
         this.state = 'DARK';

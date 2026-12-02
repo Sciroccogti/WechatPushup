@@ -76,7 +76,7 @@ class GyroFSM {
             const counted = at - this.lastCountAt >= this.config.cooldownMs;
             if (counted) this.lastCountAt = at;
             this.state = counted ? 'COUNT' : 'READY'; this.candidate = null;
-            return this.snapshot(counted);
+            return { ...this.snapshot(counted), cycleStartedAt: this.cycleAt };
           }
         } else this.returnAt = null;
       }

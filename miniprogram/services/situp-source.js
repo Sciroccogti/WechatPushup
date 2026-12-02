@@ -19,7 +19,7 @@ class SitupSource {
       this.emit(signal);
       if (!valid()) return;
       if (signal.issue) return this.fail(signal.issue);
-      if (signal.counted) this.callbacks.count(this.lastAccelAt);
+      if (signal.counted) this.callbacks.count(this.lastAccelAt, signal.cycleStartedAt);
     };
     try {
       this.api.onAccelerometerChange(this.accelListener);
