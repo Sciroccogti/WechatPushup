@@ -3,10 +3,56 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createRuntime } = require('./helpers/runtime');
+const { pageEvents, trainingEvents } = require('./helpers/wxml-events');
 
 function loadPage(name) {
   return createRuntime().loadPage(name);
 }
+
+test('四个运动从计划页点自由训练后进入准备页，可以开始计数或计时', () => {
+  for (const { id } of loadPage('home').data.exercises) {
+    const runtime = createRuntime();
+    const plan = runtime.openPage('plan', { exerciseId: id });
+    assert.equal(plan.data.plan.needsAssessment, true);
+    pageEvents(plan, 'plan').tapButton('openFreeTraining', runtime);
+
+    const page = runtime.followRedirect(plan);
+    assert.equal(page.data.exercise.id, id);
+    assert.equal(page.data.purpose, 'free');
+    assert.equal(page.data.phase, 'idle');
+    assert.equal(page.data.blockedMessage, '');
+    const events = trainingEvents(page);
+    events.tapButton('startCounting', runtime);
+    assert.equal(page.data.phase, 'running');
+    if (id === 'plank') runtime.advance(1000);
+    else events.surfaceTouch();
+    assert.equal(page.data.count, 1);
+    page.onUnload();
+  }
+});
+
+test('自由训练跳转只提交一次，失败时显示提示并允许重试', () => {
+  const runtime = createRuntime();
+  const plan = runtime.openPage('plan', { exerciseId: 'push-up' });
+  const events = pageEvents(plan, 'plan');
+  const redirectTo = runtime.wx.redirectTo;
+  const pending = [];
+  runtime.wx.redirectTo = (options) => pending.push(options);
+
+  events.tapButton('openFreeTraining', runtime);
+  plan.openFreeTraining(); // 模拟按钮禁用状态渲染完成前的额外点击。
+  assert.equal(pending.length, 1);
+  pending[0].fail({ errMsg: 'redirectTo:fail' });
+  assert.equal(plan.data.openingFreeTraining, false);
+  assert.match(plan.data.message, /无法打开训练页/);
+
+  runtime.wx.redirectTo = redirectTo;
+  events.tapButton('openFreeTraining', runtime);
+  const page = runtime.followRedirect(plan);
+  assert.equal(page.data.purpose, 'free');
+  assert.equal(page.data.blockedMessage, '');
+  page.onUnload();
+});
 
 test('首页/项目列表的全部入口均能加载对应运动，不串项目或单位', () => {
   const home = loadPage('home');

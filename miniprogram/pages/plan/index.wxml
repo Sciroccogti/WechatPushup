@@ -10,7 +10,7 @@
       <view wx:if="{{!plan.needsAssessment}}" class="muted spaced">合计 {{plan.total}} {{exercise.unit}}。目标可在组内调整，不要求练到力竭。</view>
       <navigator wx:if="{{!plan.needsAssessment && !plan.recovery && !resumeUrl}}" class="button button-primary spaced" url="{{startUrl}}" open-type="redirect">选择方式并开始计划</navigator>
       <navigator class="button button-secondary spaced" url="{{assessmentUrl}}" open-type="redirect">{{plan.needsAssessment ? '初始能力评估' : plan.reassessDue ? '重新评估能力（建议）' : '修改 / 重新评估能力'}}</navigator>
-      <navigator wx:if="{{!resumeUrl}}" class="button button-secondary spaced" url="{{freeUrl}}" open-type="redirect">{{plan.recovery ? '查看自由训练（恢复期不建议高强度）' : '自由训练'}}</navigator>
+      <button wx:if="{{!resumeUrl}}" class="button button-secondary spaced" bindtap="openFreeTraining" disabled="{{openingFreeTraining}}">{{openingFreeTraining ? '正在打开训练' : plan.recovery ? '查看自由训练（恢复期不建议高强度）' : '自由训练'}}</button>
     </view>
     <!-- 俯卧撑使用提示 -->
     <view wx:if="{{exercise.id === 'push-up'}}" class="card spaced pushup-guide">

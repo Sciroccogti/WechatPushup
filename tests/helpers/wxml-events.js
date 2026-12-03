@@ -3,8 +3,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 // 从实际WXML读取按钮与祖先绑定，模拟事件传播/mark；不模拟原生tap合成或渲染。
-function trainingEvents(page) {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/training/index.wxml'), 'utf8');
+function pageEvents(page, name) {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages', name, 'index.wxml'), 'utf8');
   const stack = []; const nodes = [];
   for (const [, closing, tag, text] of source.matchAll(/<(\/?)([\w-]+)\b([^>]*?)>/g)) {
     if (closing) { stack.pop(); continue; }
@@ -45,4 +45,5 @@ function trainingEvents(page) {
     }
   };
 }
-module.exports = { trainingEvents };
+const trainingEvents = (page) => pageEvents(page, 'training');
+module.exports = { trainingEvents, pageEvents };

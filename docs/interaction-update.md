@@ -130,3 +130,13 @@ npm.cmd run check:wechat
 运行上面的三条 PowerShell 检查命令。131 项测试、静态检查和微信模板样式编译通过。另用模拟环境核对了三种传感器不可用时切换触屏的提示，以及隐私授权失败时的文案。微信真机上的界面显示待复核。
 
 修改文件为 `miniprogram/pages/{home,training}/index.{wxml,wxss}`、`miniprogram/pages/{settings,calibration}/index.json`、`miniprogram/pages/count-mode/controller.js`、`miniprogram/pages/statistics/index.wxml`、`miniprogram/templates/{optical,optical-settings}.wxml`、`miniprogram/services/{training-page,camera-capabilities,optical-page,gyro-source,situp-source,storage/record-document}.js`、`miniprogram/domain/records/query.js`、`miniprogram/config/app.js`、`package.json`、`README.md`、`AGENTS.md` 和本说明。
+
+## 0.6.11 自由训练入口
+
+计划页的自由训练按钮通过已有的 `wx.redirectTo` 打开训练准备页。跳转期间暂时禁用按钮，失败时显示重试提示并输出微信返回的错误信息到控制台。点击前复查是否已有未结束的训练。
+
+旧入口的地址和训练页初始化在模拟测试中均可用。微信开发者工具中打开了运动计划页，尚未捕获用户报告的原始跳转错误。验证时请从计划页依次进入四项运动的自由训练并点击开始。
+
+133 项测试、静态检查和微信模板样式编译通过。运行编译后的模板，四项均生成了「自由训练」和「开始训练」按钮。模拟测试覆盖入口跳转、开始计数或计时、连点和失败后重试。
+
+修改文件为 `miniprogram/pages/plan/{controller.js,index.wxml}`、`tests/helpers/wxml-events.js`、`tests/pages.test.js`、`miniprogram/config/app.js`、`package.json`、`README.md`、`AGENTS.md` 和本说明。沿用上方三条 PowerShell 检查命令。
