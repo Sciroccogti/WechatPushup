@@ -3,6 +3,7 @@ const { trainingFeedbackColor, trainingFeedbackTextColor, touchFeedbackPoint, RI
 const { durationLabel } = require('../utils/time');
 const { CounterManager } = require('../domain/counter/manager');
 const { TrainingStore } = require('./training-store');
+const { createTrainingMedia } = require('./training-media');
 const { beginSession, getSession, clearSession } = require('./session-runtime');
 const { GyroSource } = require('./gyro-source');
 const { SitupSource } = require('./situp-source');
@@ -19,6 +20,7 @@ function createTrainingPage(surface) {
     onLoad(options) {
       const params = options || {};
       const exercise = getExerciseViewById(params.exerciseId);
+      this._media = createTrainingMedia(wx);
       this._counter = new CounterManager(); this._trainingStore = new TrainingStore(wx);
       this._motion = new SitupSource(wx, {
         signal: (signal) => {
@@ -72,11 +74,13 @@ function createTrainingPage(surface) {
       if (this._autoStart) { this._autoStart = false; this.startCounting(); }
     },
     onHide() {
+      this._releaseTrainingMedia();
       this._clearTouchFeedback(false);
       this._stopTicker();
       if (this._session) { if (!this._transfer) this._session.pause(Date.now()); this._stopSensors(); this._flushUsage(true); if (!this._transfer) this._syncSession(); }
     },
     onUnload() {
+      this._releaseTrainingMedia();
       this._clearTouchFeedback(false);
       this._stopTicker(); this._stopSensors();
       if (this._session) {
@@ -148,6 +152,10 @@ function createTrainingPage(surface) {
       }, 250);
     },
     _stopTicker() { clearInterval(this._ticker); this._ticker = null; },
+    _releaseTrainingMedia() {
+      this._media.setScreenOn(false);
+      this._media.releaseAudio(this._transfer);
+    },
     _flushUsage(force) {
       if (!this._session) return;
       const now = Date.now();
@@ -192,8 +200,12 @@ function createTrainingPage(surface) {
           if (textColor !== this.data.feedbackTextColor) patch.feedbackTextColor = textColor;
         }
       }
-      if (countIncreased && surface === 'training' && this._visible) this._showTouchFeedback(feedbackEvent, patch);
-      else if (Object.keys(patch).length) this.setData(patch);
+      if (countIncreased && surface === 'training' && this._visible) {
+        this._showTouchFeedback(feedbackEvent, patch);
+        this._media.playCount(phase === 'rest' || phase === 'finished');
+      } else if (Object.keys(patch).length) this.setData(patch);
+      this._media.setScreenOn(this._visible && !this._transfer && ['running', 'calibrating', 'rest', 'ready'].includes(phase));
+      if (phase === 'paused') this._media.releaseAudio();
       if (['rest', 'ready', 'finished'].includes(session.state) && !this._preparingSensor) {
         if (session.state === 'ready' && this._lastSessionState === 'rest' && typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} });
         if (this._lastSessionState !== session.state) { this._stopSensors(); this._flushUsage(true); }
@@ -219,6 +231,7 @@ function createTrainingPage(surface) {
       if (this._session && this._session.state === 'working') this._session.pause(Date.now());
       this._counter.pause(); this._flushUsage(true);
       this.setData({ selectedMode: mode, phase: 'calibrating', notice: '' });
+      this._media.setScreenOn(this._visible && !this._transfer);
     },
     _startWork(mode) {
       if (!this._canWork()) return false;
@@ -231,6 +244,7 @@ function createTrainingPage(surface) {
         this._counter.count = session.current().actual;
         this._counter.start(mode);
       }
+      if (surface === 'training' && this._visible) this._media.prepareAudio();
       this.setData({ selectedMode: mode, phase: 'running', notice: '' }); this._syncSession(); return true;
     },
     startCounting(event) {

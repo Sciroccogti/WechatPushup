@@ -66,6 +66,31 @@ function createRuntime(options = {}) {
     stopAccelerometer() { calls.accelStop += 1; },
     openSetting() {}, openPrivacyContract() {}, showToast() {}, vibrateShort() {}
   };
+  const mediaCalls = { screen: [], audioOptions: [], players: [], fileWrites: [], plays: [] };
+  if (options.trainingMedia) {
+    wx.setKeepScreenOn = (request) => {
+      mediaCalls.screen.push(request);
+      if (!options.delayScreen) request.success();
+    };
+    wx.env = { USER_DATA_PATH: 'wxfile://usr' };
+    wx.getFileSystemManager = () => ({
+      readFileSync(asset) { return fs.readFileSync(path.join(root, asset)); },
+      writeFileSync(destination, bytes) { mediaCalls.fileWrites.push({ destination, bytes }); }
+    });
+    wx.setInnerAudioOption = (audioOptions) => mediaCalls.audioOptions.push(audioOptions);
+    wx.createInnerAudioContext = () => {
+      const player = {
+        paused: true,
+        destroyed: false,
+        onError(listener) { this.errorListener = listener; },
+        play() { if (this.destroyed) throw new Error('destroyed player'); this.paused = false; mediaCalls.plays.push(this.src); },
+        stop() { this.paused = true; },
+        destroy() { this.paused = true; this.destroyed = true; }
+      };
+      mediaCalls.players.push(player);
+      return player;
+    };
+  }
   const sandbox = {
     wx, Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }, ArrayBuffer, Uint8Array,
     setTimeout: (fn, delay) => schedule(fn, delay, false),
@@ -104,7 +129,7 @@ function createRuntime(options = {}) {
     return page;
   }
   return {
-    wx, calls, frames, starts, authorizations, privacyRequests, viewCallbacks, timers, storage, redirects, gyroListeners, gyroStarts, accelListeners, accelStarts, renderPatches,
+    wx, calls, frames, starts, authorizations, privacyRequests, viewCallbacks, timers, storage, redirects, gyroListeners, gyroStarts, accelListeners, accelStarts, renderPatches, mediaCalls,
     now() { return now; },
     loadPage,
     openPage(name, params) { const page = loadPage(name); if (page.onLoad) page.onLoad(params); if (page.onShow) page.onShow(); return page; },
