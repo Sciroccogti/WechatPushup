@@ -148,7 +148,9 @@ function createTrainingPage(surface) {
       if (!this._visible || !this._session || this._transfer || !['working', 'rest'].includes(this._session.state)) return;
       this._ticker = setInterval(() => {
         if (!this._visible || !this._session) return;
-        this._session.tick(Date.now()); this._flushUsage(false); this._syncSession();
+        const completedCountdown = this._session.tick(Date.now());
+        this._flushUsage(false);
+        this._syncSession(undefined, completedCountdown);
       }, 250);
     },
     _stopTicker() { clearInterval(this._ticker); this._ticker = null; },
@@ -172,7 +174,7 @@ function createTrainingPage(surface) {
       if (this._motion) this._motion.stop();
       this._counter.pause();
     },
-    _syncSession(feedbackEvent) {
+    _syncSession(feedbackEvent, completedCountdown) {
       const session = this._session;
       if (!session) return;
       const phase = this._preparingSensor ? 'calibrating' : session.state === 'working' ? 'running' : session.state;
@@ -185,7 +187,7 @@ function createTrainingPage(surface) {
       for (const [key, value] of Object.entries(values)) {
         if (typeof value === 'object' ? JSON.stringify(value) !== JSON.stringify(this.data[key]) : value !== this.data[key]) patch[key] = value;
       }
-      const countIncreased = this.data.phase === 'running' && ['running', 'rest', 'finished'].includes(phase) && values.groupNumber === this.data.groupNumber && values.count > this.data.count;
+      const countIncreased = this.data.phase === 'running' && ['running', 'rest', 'ready', 'finished'].includes(phase) && values.groupNumber === this.data.groupNumber && values.count > this.data.count;
       if (surface === 'training') {
         const target = session.purpose === 'plan' ? session.current().target : null;
         if (target === null && countIncreased) {
@@ -202,8 +204,11 @@ function createTrainingPage(surface) {
       }
       if (countIncreased && surface === 'training' && this._visible) {
         this._showTouchFeedback(feedbackEvent, patch);
-        this._media.playCount(phase === 'rest' || phase === 'finished');
+        this._media.playTone(completedCountdown || 'count', phase === 'rest' || phase === 'ready' || phase === 'finished');
       } else if (Object.keys(patch).length) this.setData(patch);
+      if (completedCountdown === 'rest-end' && this._visible) {
+        this._media.playTone('rest-end', true);
+      }
       this._media.setScreenOn(this._visible && !this._transfer && ['running', 'calibrating', 'rest', 'ready'].includes(phase));
       if (phase === 'paused') this._media.releaseAudio();
       if (['rest', 'ready', 'finished'].includes(session.state) && !this._preparingSensor) {

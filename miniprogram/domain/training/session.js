@@ -25,6 +25,7 @@ class TrainingSession {
   }
   tick(at) {
     if (!Number.isFinite(at) || at < this.lastAt) return;
+    let completedCountdown;
     if (this.state === 'working') {
       const group = this.current();
       const remaining = this.isTimed && group.target !== null ? Math.max(0, group.target * 1000 - group.workMs) : Infinity;
@@ -32,14 +33,20 @@ class TrainingSession {
       this.activeMs += delta; group.workMs += delta;
       this.lastAt += delta;
       if (this.isTimed) group.actual = Math.floor(group.workMs / 1000);
-      if (this.isTimed && group.target !== null && group.actual >= group.target) this._finishSet(this.lastAt, false);
-      else this.lastAt = at;
+      if (this.isTimed && group.target !== null && group.actual >= group.target) {
+        this._finishSet(this.lastAt, false);
+        completedCountdown = 'training-end';
+      } else this.lastAt = at;
     }
     if (this.state === 'rest') {
       this.current().restMs += Math.max(0, at - this.lastAt); this.lastAt = at;
-      if (at >= this.restUntil) { this.state = 'ready'; this.restUntil = null; this.lastAt = at; }
+      if (at >= this.restUntil) {
+        this.state = 'ready'; this.restUntil = null; this.lastAt = at;
+        completedCountdown = completedCountdown || 'rest-end';
+      }
     }
     if (this.state === 'ready') { this.current().restMs += Math.max(0, at - this.lastAt); this.lastAt = at; }
+    return completedCountdown;
   }
   add(at) {
     if (this.state !== 'working' || this.isTimed) return false;

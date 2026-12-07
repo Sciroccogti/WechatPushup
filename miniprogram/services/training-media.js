@@ -1,11 +1,10 @@
-const COUNT_TONE = '/assets/audio/count.mp3';
-const COUNT_TONE_MS = 120;
+const TONE_DURATION_MS = { count: 120, 'rest-end': 400, 'training-end': 600 };
 
 // 屏幕常亮对整个小程序生效。串行提交，防止延迟的开启覆盖后台清理。
 let screenOwner = null;
 let screenOn = false;
 let screenPending = false;
-let localCountTone;
+const localTones = new Map();
 function syncScreen(api) {
   const keepScreenOn = screenOwner !== null;
   if (screenPending || keepScreenOn === screenOn || typeof api.setKeepScreenOn !== 'function') return;
@@ -21,19 +20,20 @@ function syncScreen(api) {
   } catch (_) { complete(false); }
 }
 
-function countTonePath(api) {
-  if (localCountTone) return localCountTone;
+function tonePath(api, tone) {
+  const asset = '/assets/audio/' + tone + '.mp3';
+  if (localTones.has(tone)) return localTones.get(tone);
   if (api.env && api.env.USER_DATA_PATH && typeof api.getFileSystemManager === 'function') {
     try {
       // 将内置资源复制到微信本地文件路径，适配无法直接播放代码包路径的客户端。
       const files = api.getFileSystemManager();
-      const path = api.env.USER_DATA_PATH + '/training-count.mp3';
-      files.writeFileSync(path, files.readFileSync(COUNT_TONE));
-      localCountTone = path;
+      const path = api.env.USER_DATA_PATH + '/training-' + tone + '.mp3';
+      files.writeFileSync(path, files.readFileSync(asset));
+      localTones.set(tone, path);
       return path;
     } catch (_) { /* 尝试直接播放内置资源 */ }
   }
-  return COUNT_TONE;
+  return asset;
 }
 
 function createTrainingMedia(api) {
@@ -46,7 +46,7 @@ function createTrainingMedia(api) {
       else if (screenOwner) return;
       syncScreen(api);
     },
-    prepareAudio() {
+    prepareAudio(tone = 'count') {
       if (audio || typeof api.createInnerAudioContext !== 'function') return;
       try {
         // 微信媒体播放器在 iOS 上按媒体音量播放，不受静音开关影响。
@@ -58,19 +58,21 @@ function createTrainingMedia(api) {
         player.onError(() => {
           if (audio === player) media.releaseAudio();
         });
-        player.src = countTonePath(api);
+        player.src = tonePath(api, tone);
       } catch (_) { media.releaseAudio(); }
     },
-    playCount(finishAfterTone = false) {
-      media.prepareAudio();
+    playTone(tone, finishAfterTone = false) {
+      media.prepareAudio(tone);
       if (!audio) return;
       clearTimeout(releaseTimer);
       releaseTimer = null;
       try {
         if (!audio.paused) audio.stop();
+        const src = tonePath(api, tone);
+        if (audio.src !== src) audio.src = src;
         audio.play();
-        // 达标后立即切换页面时，让最后一声短音自然播完。
-        if (finishAfterTone) releaseTimer = setTimeout(() => media.releaseAudio(), COUNT_TONE_MS);
+        // 达标后立即切换页面时，给提示音留出完整播放时间。
+        if (finishAfterTone && audio) releaseTimer = setTimeout(() => media.releaseAudio(), TONE_DURATION_MS[tone]);
       } catch (_) { media.releaseAudio(); }
     },
     releaseAudio(allowFinalTone = false) {

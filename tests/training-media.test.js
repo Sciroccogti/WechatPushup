@@ -105,3 +105,100 @@ test('音频播放报错时保留计数，下一次可创建播放器重试', ()
   assert.equal(h.mediaCalls.plays.length, 1);
   page.onUnload();
 });
+
+test('休息倒计时在暂停与延长后按新截止时间响一次，提前结束休息时安静', () => {
+  const h = createRuntime({ trainingMedia: true });
+  new TrainingStore(h.wx).saveAssessment('push-up', 20, h.now());
+  const page = h.openPage('training', { exerciseId: 'push-up', purpose: 'plan' });
+  page.onTargetInput({ detail: { value: '1' } });
+  page.applyTarget();
+  page.startCounting();
+  page.manualAdd();
+
+  let rest = h.followRedirect(page);
+  h.advance(1000);
+  const remaining = rest.data.restSeconds;
+  rest.pauseCounting();
+  h.advance(remaining * 1000);
+  assert.equal(h.mediaCalls.plays.length, 1);
+  rest.resumeRest();
+  rest.extendRest();
+  h.advance((remaining + 29) * 1000);
+  assert.equal(rest.data.phase, 'rest');
+  assert.equal(h.mediaCalls.plays.length, 1);
+  h.advance(1000);
+  assert.equal(rest.data.phase, 'ready');
+  assert.deepEqual(h.mediaCalls.plays, ['wxfile://usr/training-count.mp3', 'wxfile://usr/training-rest-end.mp3']);
+  h.advance(2000);
+  assert.equal(h.mediaCalls.plays.length, 2);
+
+  rest.nextGroup();
+  const next = h.followRedirect(rest);
+  for (let count = 0; count < next.data.target; count += 1) next.manualAdd();
+  rest = h.followRedirect(next);
+  const beforeEndRest = h.mediaCalls.plays.length;
+  rest.endRest();
+  assert.equal(rest.data.phase, 'ready');
+  h.advance(1000);
+  assert.equal(h.mediaCalls.plays.length, beforeEndRest);
+  rest.onUnload();
+  assert.equal(h.timers.size, 0);
+});
+
+test('平板支撑每组到时播放完成音并跨页播完，中间秒数只响计数音', () => {
+  const h = createRuntime({ trainingMedia: true });
+  new TrainingStore(h.wx).saveAssessment('plank', 20, h.now());
+  let page = h.openPage('training', { exerciseId: 'plank', purpose: 'plan' });
+  page.onTargetInput({ detail: { value: '2' } });
+  page.applyTarget();
+  page.startCounting();
+  const groupCount = page.data.groupCount;
+
+  for (let group = 1; group <= groupCount; group += 1) {
+    const target = page.data.target;
+    const before = h.mediaCalls.plays.length;
+    h.advance((target - 1) * 1000);
+    assert.equal(page.data.phase, 'running');
+    assert.equal(h.mediaCalls.plays.length, before + target - 1);
+    assert.equal(h.mediaCalls.plays.at(-1), 'wxfile://usr/training-count.mp3');
+    h.advance(1000);
+    assert.equal(h.mediaCalls.plays.length, before + target);
+    assert.equal(h.mediaCalls.plays.at(-1), 'wxfile://usr/training-training-end.mp3');
+    assert.equal(page.data.phase, group === groupCount ? 'finished' : 'rest');
+
+    const player = h.mediaCalls.players.at(-1);
+    const nextPage = h.followRedirect(page);
+    assert.equal(player.destroyed, false);
+    h.advance(350);
+    assert.equal(player.destroyed, false);
+    h.advance(300);
+    assert.equal(player.destroyed, true);
+    if (group === groupCount) {
+      assert.ok(nextPage.data.result);
+      nextPage.onUnload();
+    } else {
+      nextPage.nextGroup();
+      page = h.followRedirect(nextPage);
+    }
+  }
+  assert.equal(h.mediaCalls.plays.filter((src) => src.endsWith('/training-training-end.mp3')).length, groupCount);
+  assert.equal(h.mediaCalls.plays.filter((src) => src.endsWith('/training-rest-end.mp3')).length, 0);
+  assert.equal(h.timers.size, 0);
+});
+
+test('训练倒计时提前结束时只保留已经增加的秒数提示', () => {
+  const h = createRuntime({ trainingMedia: true });
+  new TrainingStore(h.wx).saveAssessment('plank', 20, h.now());
+  const page = h.openPage('training', { exerciseId: 'plank', purpose: 'plan' });
+  page.onTargetInput({ detail: { value: '5' } });
+  page.applyTarget();
+  page.startCounting();
+  h.advance(1000);
+  page.endCounting();
+  const summary = h.followRedirect(page);
+  h.advance(5000);
+  assert.deepEqual(h.mediaCalls.plays, ['wxfile://usr/training-count.mp3']);
+  assert.equal(summary.data.result.actual, 1);
+  assert.equal(h.timers.size, 0);
+  summary.onUnload();
+});
