@@ -14,7 +14,7 @@ function createTrainingPage(surface) {
   return withOpticalPage({
     data: { exercise: null, count: 0, total: 0, selectedMode: 'touch', phase: 'idle', notice: '', blockedMessage: '',
       exercises: [], exerciseNames: [], exerciseIndex: 0, sortOptions: ['累计训练时长', '最近使用'], sortIndex: 0,
-      feedbackColor: trainingFeedbackColor(), feedbackTextColor: '#182e49', touchRipples: [], groupSettingsOpen: false,
+      feedbackColor: trainingFeedbackColor(), feedbackTextColor: '#182e49', touchRipples: [], flipSheets: [], groupSettingsOpen: false,
       purpose: 'free', groupNumber: 1, groupCount: 1, target: '—', targetDraft: '', restSeconds: 0,
       elapsed: '0秒', groupRows: [], gyroAxisLabel: GYRO_AXES[0] },
     onLoad(options) {
@@ -28,6 +28,7 @@ function createTrainingPage(surface) {
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('motion');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('motion');
           if (this.data.notice !== signal.auxMessage) this.setData({ notice: signal.auxMessage });
+          this._previewFlip('motion', signal);
         },
         count: (at, cycleStartedAt) => this._acceptCount('motion', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
@@ -36,6 +37,7 @@ function createTrainingPage(surface) {
           if (!this._visible) return;
           if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('gyro');
           if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('gyro');
+          this._previewFlip('gyro', signal);
         },
         count: (at, cycleStartedAt) => this._acceptCount('gyro', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
       });
@@ -168,11 +170,27 @@ function createTrainingPage(surface) {
       if (this._visible) this.setData({ storageMessage: this._prefs.warning });
     },
     _stopSensors() {
+      this._clearFlip();
       this._preparingSensor = false;
       this._releaseOptical(!this._visible);
       if (this._gyro) this._gyro.stop();
       if (this._motion) this._motion.stop();
       this._counter.pause();
+    },
+    _clearFlip() {
+      if (this.data.flipSheets.length) this.setData({ flipSheets: [] });
+    },
+    _previewFlip(mode, signal) {
+      if (surface !== 'training' || !this._visible || this._transfer || this.data.phase !== 'running' ||
+          this.data.selectedMode !== mode || signal.counted) return;
+      const current = this.data.flipSheets[0];
+      const coveredByTouch = Number.isFinite(signal.cycleStartedAt) && this._counter.lastTouchAt >= signal.cycleStartedAt;
+      const angle = coveredByTouch ? 0 : Math.round(signal.progress * 1.8);
+      if (!angle) {
+        if (current && current.key === 0) this._clearFlip();
+      } else if (!current || current.key !== 0 || current.angle !== angle) {
+        this.setData({ flipSheets: [{ key: 0, from: this.data.count, to: this.data.count + 1, angle }] });
+      }
     },
     _syncSession(feedbackEvent, completedCountdown) {
       const session = this._session;
@@ -203,9 +221,17 @@ function createTrainingPage(surface) {
         }
       }
       if (countIncreased && surface === 'training' && this._visible) {
+        const current = this.data.flipSheets[0];
+        const angle = current && current.key === 0 ? current.angle : 0;
+        this._flipSequence = (this._flipSequence || 0) + 1;
+        patch.flipSheets = [{ key: this._flipSequence, from: this.data.count, to: values.count, angle,
+          duration: Math.max(60, Math.round(240 * (1 - angle / 180))) }];
         this._showTouchFeedback(feedbackEvent, patch);
         this._media.playTone(completedCountdown || 'count', phase === 'rest' || phase === 'ready' || phase === 'finished');
-      } else if (Object.keys(patch).length) this.setData(patch);
+      } else {
+        if (this.data.flipSheets.length && (phase !== 'running' || patch.count !== undefined || patch.groupNumber !== undefined)) patch.flipSheets = [];
+        if (Object.keys(patch).length) this.setData(patch);
+      }
       if (completedCountdown === 'rest-end' && this._visible) {
         this._media.playTone('rest-end', true);
       }
@@ -232,6 +258,7 @@ function createTrainingPage(surface) {
     },
     canStartOptical() { return this._canWork() && this.data.exercise.sensor === 'optical'; },
     _pauseForCalibration(mode) {
+      this._clearFlip();
       this._preparingSensor = true;
       if (this._session && this._session.state === 'working') this._session.pause(Date.now());
       this._counter.pause(); this._flushUsage(true);
@@ -268,6 +295,7 @@ function createTrainingPage(surface) {
     onOpticalSignal(signal) {
       if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('optical');
       if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('optical');
+      this._previewFlip('optical', signal);
     },
     onOpticalCount(at, cycleStartedAt) { this._acceptCount('optical', at, { cycleStartedAt }); },
     onOpticalFault(message) { this._fallbackTouch(message); },
@@ -291,6 +319,7 @@ function createTrainingPage(surface) {
     toggleGroupSettings() { this.setData({ groupSettingsOpen: !this.data.groupSettingsOpen, targetDraft: this.data.target === '—' ? '' : String(this.data.target) }); },
     _fallbackTouch(message) {
       if (!this._visible || !this._session) return;
+      this._clearFlip();
       this._gyro.stop(); this._motion.stop(); this._releaseOptical(false);
       this._startWork('touch'); this.setData({ notice: message + ' 已切换为触屏计数。' });
     },
@@ -321,7 +350,12 @@ function createTrainingPage(surface) {
       if (this._session.finishSet(Date.now(), true)) { this._stopSensors(); this._syncSession(); }
     },
     _acceptCount(source, at, { event, cycleStartedAt } = {}) {
-      if (!this._session || this._session.state !== 'working' || !this._counter.addCount(source, at, cycleStartedAt)) return;
+      if (!this._session || this._session.state !== 'working') return;
+      if (!this._counter.addCount(source, at, cycleStartedAt)) {
+        const sheet = this.data.flipSheets[0];
+        if (source === this.data.selectedMode && sheet && sheet.key === 0) this._clearFlip();
+        return;
+      }
       if (this._session.add(at)) { if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ fail() {} }); this._syncSession(event); }
     },
     onTouchStart(event) {
@@ -353,7 +387,7 @@ function createTrainingPage(surface) {
       if (this.data.selectedMode === 'optical') this._pauseForCalibration('optical');
       if (this.data.selectedMode === 'gyro') this.startGyro();
       if (this.data.selectedMode === 'motion') this.startMotion();
-      if (!this._preparingSensor) this._syncSession();
+      this._syncSession();
     },
     onTargetInput(event) { this.setData({ targetDraft: event.detail.value }); },
     applyTarget() {

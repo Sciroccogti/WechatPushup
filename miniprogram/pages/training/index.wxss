@@ -47,6 +47,20 @@
 .training-phase { margin-top: 16rpx; padding: 6rpx 22rpx; border: 1rpx solid #d8e5f8; border-radius: 28rpx; background: #edf4ff; color: #245dbe; font-size: 24rpx; }
 .training-count { font-size: 180rpx; font-weight: 700; line-height: 1.3; margin-top: 24rpx; font-variant-numeric: tabular-nums; }
 .training-unit { margin-left: 14rpx; font-size: 30rpx; font-weight: 400; }
+.flip-counter { display: flex; align-items: baseline; margin-bottom: 12rpx; }
+.flip-card { position: relative; width: 424rpx; height: 208rpx; border-radius: 20rpx; overflow: hidden; color: #fff; background: #142b49; line-height: 208rpx; text-align: center; pointer-events: none; }
+.flip-card::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2rpx; background: rgba(0,0,0,.35); }
+.flip-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; perspective: 850rpx; }
+.flip-half { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: #142b49; backface-visibility: hidden; }
+.flip-half text { position: absolute; left: 0; right: 0; height: 208rpx; }
+.flip-top, .flip-top text { top: 0; }
+.flip-bottom, .flip-bottom text { bottom: 0; }
+.flip-front { transform-origin: center bottom; }
+.flip-back { transform-origin: center top; }
+.flip-finish .flip-front { animation: flip-front-end var(--flip-duration) linear both; }
+.flip-finish .flip-back { animation: flip-back-end var(--flip-duration) linear both; }
+@keyframes flip-front-end { to { transform: rotateX(-180deg); } }
+@keyframes flip-back-end { to { transform: rotateX(0deg); } }
 .training-target { font-size: 27rpx; }
 .training-touch-hint { margin-top: 38rpx; font-size: 31rpx; font-weight: 600; }
 .training-touch-detail { margin-top: 12rpx; font-size: 23rpx; }

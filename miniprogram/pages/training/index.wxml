@@ -12,7 +12,19 @@
       <view class="training-touch-surface" catchtouchmove="preventTouchMove">
         <view class="training-purpose">{{purpose === 'plan' ? '五组计划' : purpose === 'assessment' ? '能力测试' : '自由训练'}} · 第 {{groupNumber}} / {{groupCount}} 组</view>
         <view class="training-phase">{{phase === 'running' ? '训练中' : phase === 'calibrating' ? '设备校准中' : phase === 'paused' ? '已暂停' : phase === 'rest' ? '休息中' : phase === 'ready' ? '准备下一组' : phase === 'finished' ? '已结束' : '准备开始'}}</view>
-        <view class="training-count">{{phase === 'idle' ? (target === '—' ? '准备就绪' : target) : count}}<text wx:if="{{phase !== 'idle' || target !== '—'}}" class="training-unit">{{exercise.unit}}</text></view>
+        <view wx:if="{{phase === 'idle'}}" class="training-count">{{target === '—' ? '准备就绪' : target}}<text wx:if="{{target !== '—'}}" class="training-unit">{{exercise.unit}}</text></view>
+        <view wx:else class="training-count flip-counter" aria-label="{{count}}{{exercise.unit}}">
+          <view class="flip-card" aria-hidden="{{true}}" style="font-size: {{count >= 99999 ? 88 : count >= 9999 ? 112 : count >= 999 ? 142 : 180}}rpx;">
+            <view class="flip-number">{{count}}</view>
+            <view wx:for="{{flipSheets}}" wx:key="key" class="flip-layer {{item.key ? 'flip-finish' : ''}}" style="--flip-duration: {{item.duration || 0}}ms;">
+              <view class="flip-half flip-top"><text>{{item.to}}</text></view>
+              <view class="flip-half flip-bottom"><text>{{item.from}}</text></view>
+              <view class="flip-half flip-top flip-front" style="transform: rotateX({{-item.angle}}deg);"><text>{{item.from}}</text></view>
+              <view class="flip-half flip-bottom flip-back" style="transform: rotateX({{180 - item.angle}}deg);"><text>{{item.to}}</text></view>
+            </view>
+          </view>
+          <text class="training-unit">{{exercise.unit}}</text>
+        </view>
         <view class="training-target">{{phase === 'idle' ? (target === '—' ? '按自己的节奏训练' : '本组目标') : '本组目标 ' + target + ' ' + exercise.unit}}</view>
         <view class="training-touch-hint">{{exercise.isTimed ? (phase === 'running' ? '轻触任意空白处，查看涟漪反馈' : '轻触大区域开始 / 继续计时') : (phase === 'running' ? '轻触屏幕大区域 +1' : '开始训练后，轻触大区域计数')}}</view>
         <view class="training-touch-detail">{{exercise.isTimed ? '触屏不会暂停或重置已用时间' : selectedMode === 'optical' ? '光学 + 触屏同时可用 · 相邻信号合并去重' : selectedMode === 'motion' ? '加速度主导 · 旋转辅助 · 触屏可补数' : selectedMode === 'gyro' ? '陀螺仪 + 触屏同时可用 · 相邻信号合并去重' : '长按不连加 · 触屏最小间隔 600 ms'}}</view>

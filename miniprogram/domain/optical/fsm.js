@@ -1,4 +1,5 @@
 const { DEFAULTS } = require('./config');
+const { cyclePercent } = require('../counter/cycle-progress');
 
 class OpticalFSM {
   constructor(options) {
@@ -21,6 +22,7 @@ class OpticalFSM {
     this.warmupAt = null;
     this.samples = [];
     this.darkAt = null;
+    this.approachAt = null;
     this.lightAt = null;
     this.driftAt = null;
     this.lastCountAt = -Infinity;
@@ -30,6 +32,7 @@ class OpticalFSM {
     const checked = new OpticalFSM(Object.assign({}, this.config, options));
     this.config = checked.config;
     // 调参保留相机、基准和平滑值，但清除未完成周期，不能跨阈值修改补计。
+    this.approachAt = null;
     this.darkAt = null;
     this.lightAt = null;
     this.driftAt = null;
@@ -37,10 +40,15 @@ class OpticalFSM {
   }
 
   snapshot(counted, raw) {
+    const ratio = this.baseline ? this.filtered / this.baseline : null;
+    const { lightRatio, darkRatio } = this.config;
+    let progress = 0;
+    if (this.state === 'READY' && ratio !== null) progress = cyclePercent((lightRatio - ratio) / (lightRatio - darkRatio));
+    if (this.state === 'DARK' || this.state === 'LIGHT') progress = cyclePercent((ratio - darkRatio) / (lightRatio - darkRatio), true);
     return {
       state: this.state, issue: this.issue, raw,
       filtered: this.filtered, baseline: this.baseline,
-      ratio: this.baseline ? this.filtered / this.baseline : null,
+      ratio, progress, cycleStartedAt: this.approachAt,
       calibrationProgress: Math.min(100, Math.round(this.samples.length / this.config.calibrationSamples * 100)),
       counted: !!counted
     };
@@ -86,6 +94,8 @@ class OpticalFSM {
     const ratio = this.filtered / this.baseline;
     if (this.state === 'COUNT') this.state = 'READY';
     if (this.state === 'READY') {
+      if (ratio >= this.config.lightRatio) this.approachAt = null;
+      else if (this.approachAt === null) this.approachAt = at;
       // 固定校准基准避免把遮挡吸收到基准；持续变亮要求重校准。
       if (ratio > 1.45) {
         if (this.driftAt === null) this.driftAt = at;
@@ -104,7 +114,8 @@ class OpticalFSM {
         }
         if (at - this.lightAt >= this.config.minLightMs) {
           const counted = at - this.lastCountAt >= this.config.cooldownMs;
-          const cycleStartedAt = this.darkAt;
+          const cycleStartedAt = this.approachAt;
+          this.approachAt = null;
           this.state = counted ? 'COUNT' : 'READY';
           if (counted) this.lastCountAt = at;
           this.darkAt = null;

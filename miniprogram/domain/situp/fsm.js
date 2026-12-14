@@ -1,4 +1,5 @@
 const { DEFAULT_SITUP, isValidSitup, pickSitup } = require('../../config/situp');
+const { cyclePercent } = require('../counter/cycle-progress');
 const axes = ['x', 'y', 'z'];
 const validVector = (v) => v && axes.every((key) => Number.isFinite(v[key]));
 const norm = (v) => Math.hypot(v.x, v.y, v.z);
@@ -102,6 +103,12 @@ class SitupFSM {
     }
     return this.snapshot(false);
   }
-  snapshot(counted) { return { state: this.state, counted, issue: this.issue, tilt: this.tilt, magnitudeRatio: this.magnitudeRatio, acceleration: { ...(this.filtered || { x: 0, y: 0, z: 0 }) }, rotationAvailable: this.rotationAvailable, rotationOut: this.rotationOut, rotationBack: this.rotationBack }; }
+  snapshot(counted) {
+    const { outAngle, returnAngle } = this.config;
+    let progress = 0;
+    if (this.state === 'OUT') progress = cyclePercent((this.tilt - returnAngle) / (outAngle - returnAngle));
+    if (this.state === 'BACK') progress = cyclePercent((outAngle - this.tilt) / (outAngle - returnAngle), true);
+    return { state: this.state, counted, progress, cycleStartedAt: this.cycleAt, issue: this.issue, tilt: this.tilt, magnitudeRatio: this.magnitudeRatio, acceleration: { ...(this.filtered || { x: 0, y: 0, z: 0 }) }, rotationAvailable: this.rotationAvailable, rotationOut: this.rotationOut, rotationBack: this.rotationBack };
+  }
 }
 module.exports = { SitupFSM };

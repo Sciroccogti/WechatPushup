@@ -1,4 +1,5 @@
 const { DEFAULT_GYRO, isValidGyro, pickGyro } = require('../../config/gyro');
+const { cyclePercent } = require('../counter/cycle-progress');
 // 官方字段为角速度，但文档字段表未注明单位；幅度仅作原始信号积分阈值。
 class GyroFSM {
   constructor(options) {
@@ -83,6 +84,21 @@ class GyroFSM {
     }
     return this.snapshot(false);
   }
-  snapshot(counted) { return { state: this.state, counted, issue: this.issue, rates: { ...this.filtered }, angle: this.angle, axis: this.axis || 'auto' }; }
+  snapshot(counted) {
+    let progress = 0;
+    let cycleStartedAt = null;
+    if (this.state === 'READY' && this.candidate) {
+      progress = cyclePercent(Math.abs(this.candidate.angle) / this.config.minAngle);
+      cycleStartedAt = this.candidate.at;
+    } else if (this.state === 'OUT' || this.state === 'BACK') {
+      const displacement = this.direction * this.angle;
+      const returnThreshold = Math.max(0.08, this.peak * 0.2);
+      progress = this.state === 'BACK'
+        ? cyclePercent((this.peak - displacement) / (this.peak - returnThreshold), true)
+        : cyclePercent(displacement / this.config.minAngle);
+      cycleStartedAt = this.cycleAt;
+    }
+    return { state: this.state, counted, progress, cycleStartedAt, issue: this.issue, rates: { ...this.filtered }, angle: this.angle, axis: this.axis || 'auto' };
+  }
 }
 module.exports = { GyroFSM };
