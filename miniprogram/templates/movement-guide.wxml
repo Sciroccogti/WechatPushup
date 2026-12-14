@@ -1,0 +1,5 @@
+<template name="movement-guide">
+  <view wx:if="{{id}}" class="movement-guide {{phase === 'paused' || phase === 'rest' || phase === 'calibrating' || phase === 'finished' ? 'movement-still' : ''}}" aria-hidden="true">
+    <image class="movement-frames" mode="scaleToFill" src="/assets/movements/{{id}}.png" />
+  </view>
+</template>

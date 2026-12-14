@@ -1,6 +1,7 @@
+<import src="./movement-guide.wxml" />
 <import src="./optical.wxml" />
 <template name="optical-settings">
-  <view class="opt-page-title">运动设置</view>
+  <view class="movement-heading"><view class="opt-page-title">运动设置</view><template is="movement-guide" data="{{id: selectedExerciseId, phase: (settingsSensor === 'gyro' ? gyroTest.state : settingsSensor === 'motion' ? situpTest.state : optical.state) === 'CALIBRATING' ? 'calibrating' : 'idle'}}" /></view>
   <view class="settings-tabs" role="tablist">
     <button wx:for="{{exerciseTabs}}" wx:key="id" class="settings-tab {{selectedExerciseId === item.id ? 'settings-tab-selected' : ''}}" role="tab" aria-selected="{{selectedExerciseId === item.id}}" data-id="{{item.id}}" bindtap="onExerciseTab">{{item.name}}</button>
   </view>

@@ -1,3 +1,4 @@
+<import src="../../templates/movement-guide.wxml" />
 <view class="page">
   <view class="home-hero">
     <view class="hero-top"><view class="brand">{{appName}}</view><text class="hero-badge">离线可用</text></view>
@@ -7,7 +8,7 @@
   <view class="section-heading"><view><view class="section-title">选择运动</view><view class="section-caption">你的下一组，从这里开始</view></view><picker mode="selector" range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange"><view class="sort-picker">{{sortOptions[sortIndex]}} ▾</view></picker></view>
   <view class="exercise-grid">
     <navigator wx:for="{{exercises}}" wx:key="id" class="exercise-tile" url="{{item.trainingUrl}}" hover-class="button-hover">
-      <view class="tile-top"><text class="type-tag {{item.isTimed ? 'type-timed' : ''}}">{{item.typeLabel}}</text><text class="tile-arrow" aria-hidden="true">↗</text></view>
+      <view class="tile-top"><text class="type-tag {{item.isTimed ? 'type-timed' : ''}}">{{item.typeLabel}}</text><template is="movement-guide" data="{{id: item.id, phase: 'idle'}}" /></view>
       <view class="exercise-name">{{item.name}}</view>
       <view class="tile-unit">{{item.usageLabel}}</view>
     </navigator>

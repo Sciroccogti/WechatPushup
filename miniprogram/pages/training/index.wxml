@@ -1,3 +1,4 @@
+<import src="../../templates/movement-guide.wxml" />
 <import src="../../templates/optical.wxml" />
 <view class="training-scene {{phase === 'running' ? 'training-active' : 'training-prestart'}} {{feedbackTextColor === '#ffffff' ? 'training-light-text' : ''}}" style="background-color: {{feedbackColor}}; color: {{feedbackTextColor}};" bindtouchstart="onTouchStart" bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
   <view class="training-backdrop" style="background-color: {{feedbackColor}};" aria-hidden="true"></view>
@@ -7,6 +8,7 @@
     <view class="training-toolbar" mark:control="{{true}}" bindtouchstart="onControlTouchStart">
       <picker class="exercise-picker" mode="selector" range="{{exerciseNames}}" value="{{exerciseIndex}}" bindchange="onExerciseChange" disabled="{{phase === 'running' || phase === 'calibrating'}}"><view>{{exercise ? exercise.name : '选择运动项目'}} ▾</view></picker>
       <picker mode="selector" range="{{sortOptions}}" value="{{sortIndex}}" bindchange="onSortChange"><view class="training-sort">{{sortOptions[sortIndex]}} ▾</view></picker>
+      <template is="movement-guide" data="{{id: exercise.id, phase: phase}}" />
     </view>
     <block wx:if="{{exercise && !blockedMessage}}">
       <view class="training-touch-surface" catchtouchmove="preventTouchMove">
