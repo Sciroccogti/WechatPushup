@@ -22,6 +22,12 @@ class GyroFSM {
     this.state = 'CALIBRATING'; this.samples = []; this.lastAt = null; this.filtered = { x: 0, y: 0, z: 0 };
     this.bias = { x: 0, y: 0, z: 0 }; this.candidate = null; this.lastCountAt = -Infinity; this.angle = 0; this.axis = null; this.issue = '';
   }
+  calibration() { return { ...this.bias }; }
+  reuseCalibration(bias) {
+    this.reset();
+    this.bias = { ...bias };
+    this.state = 'READY';
+  }
   feed(raw, at) {
     if (!raw || !['x', 'y', 'z'].every((axis) => Number.isFinite(raw[axis])) || !Number.isFinite(at) || (this.lastAt !== null && at <= this.lastAt)) return this.snapshot(false);
     if (this.lastAt !== null && at - this.lastAt > 300) this.reset();

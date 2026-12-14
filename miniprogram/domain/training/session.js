@@ -11,6 +11,9 @@ class TrainingSession {
     this.lastAt = at; this.restUntil = null; this.modes = []; this.aborted = false; this.usageSavedMs = 0;
   }
   current() { return this.groups[this.index]; }
+  upcomingIndex() {
+    return this.state === 'ready' || (this.state === 'paused' && this.pausedFrom === 'ready') ? this.index + 1 : this.index;
+  }
   start(at, mode) {
     if (!['idle', 'ready', 'paused'].includes(this.state)) return false;
     if (this.state === 'paused' && this.pausedFrom === 'rest') {

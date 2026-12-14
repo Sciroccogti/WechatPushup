@@ -15,6 +15,14 @@ class SitupFSM {
     this.baseline = null; this.filtered = null; this.tilt = 0; this.magnitudeRatio = 1;
     this.lastCountAt = -Infinity; this.issue = ''; this.clearCycle();
   }
+  calibration() { return { ...this.baseline }; }
+  reuseCalibration(baseline) {
+    this.reset();
+    this.baseline = { ...baseline };
+    this.baselineMagnitude = norm(baseline);
+    this.filtered = { ...baseline };
+    this.state = 'READY';
+  }
   clearCycle() {
     this.cycleAt = null; this.apexAt = null; this.returnAt = null; this.quietAt = null;
     this.rotationDirection = 0; this.rotationAxis = null; this.rotationOut = 0; this.rotationBack = 0;

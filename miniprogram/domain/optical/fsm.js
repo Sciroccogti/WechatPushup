@@ -39,6 +39,14 @@ class OpticalFSM {
     if (this.state !== 'FAULT' && this.baseline !== null) this.state = 'READY';
   }
 
+  calibration() { return this.baseline; }
+  reuseCalibration(baseline) {
+    this.reset();
+    this.baseline = baseline;
+    this.filtered = baseline;
+    this.state = 'READY';
+  }
+
   snapshot(counted, raw) {
     const ratio = this.baseline ? this.filtered / this.baseline : null;
     const { lightRatio, darkRatio } = this.config;

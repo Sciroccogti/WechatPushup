@@ -25,8 +25,7 @@ function createTrainingPage(surface) {
       this._motion = new SitupSource(wx, {
         signal: (signal) => {
           if (!this._visible) return;
-          if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('motion');
-          if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('motion');
+          this._calibrationSignal('motion', signal, this._motion.fsm);
           if (this.data.notice !== signal.auxMessage) this.setData({ notice: signal.auxMessage });
           this._previewFlip('motion', signal);
         },
@@ -35,8 +34,7 @@ function createTrainingPage(surface) {
       this._gyro = new GyroSource(wx, {
         signal: (signal) => {
           if (!this._visible) return;
-          if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('gyro');
-          if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('gyro');
+          this._calibrationSignal('gyro', signal, this._gyro.fsm);
           this._previewFlip('gyro', signal);
         },
         count: (at, cycleStartedAt) => this._acceptCount('gyro', at, { cycleStartedAt }), fault: (message) => this._fallbackTouch(message)
@@ -76,6 +74,7 @@ function createTrainingPage(surface) {
       if (this._autoStart) { this._autoStart = false; this.startCounting(); }
     },
     onHide() {
+      if (this._session && !this._transfer) this._session.calibration = null;
       this._releaseTrainingMedia();
       this._clearTouchFeedback(false);
       this._stopTicker();
@@ -170,6 +169,7 @@ function createTrainingPage(surface) {
       if (this._visible) this.setData({ storageMessage: this._prefs.warning });
     },
     _stopSensors() {
+      this._reuseRequested = false;
       this._clearFlip();
       this._preparingSensor = false;
       this._releaseOptical(!this._visible);
@@ -196,9 +196,11 @@ function createTrainingPage(surface) {
       const session = this._session;
       if (!session) return;
       const phase = this._preparingSensor ? 'calibrating' : session.state === 'working' ? 'running' : session.state;
-      const values = { phase, purpose: session.purpose, count: session.current().actual,
-        total: session.groups.reduce((sum, group) => sum + group.actual, 0), groupNumber: session.index + 1, groupCount: session.groups.length,
-        target: session.current().target === null ? '—' : session.current().target, elapsed: durationLabel(session.activeMs),
+      const index = this._preparingSensor ? session.upcomingIndex() : session.index;
+      const group = session.groups[index];
+      const values = { phase, purpose: session.purpose, count: group.actual,
+        total: session.groups.reduce((sum, group) => sum + group.actual, 0), groupNumber: index + 1, groupCount: session.groups.length,
+        target: group.target === null ? '—' : group.target, elapsed: durationLabel(session.activeMs),
         restSeconds: session.state === 'rest' ? Math.max(0, Math.ceil((session.restUntil - Date.now()) / 1000)) : session.state === 'paused' && session.pausedFrom === 'rest' ? Math.ceil(session.remainingRest / 1000) : 0,
         groupRows: session.groups.map((group, index) => ({ number: index + 1, target: group.target === null ? '—' : group.target, actual: group.actual, status: group.status === 'completed' ? '完成' : group.status === 'skipped' ? '跳过' : '待完成' })) };
       const patch = {};
@@ -207,13 +209,13 @@ function createTrainingPage(surface) {
       }
       const countIncreased = this.data.phase === 'running' && ['running', 'rest', 'ready', 'finished'].includes(phase) && values.groupNumber === this.data.groupNumber && values.count > this.data.count;
       if (surface === 'training') {
-        const target = session.purpose === 'plan' ? session.current().target : null;
+        const target = session.purpose === 'plan' ? group.target : null;
         if (target === null && countIncreased) {
           session.feedbackCount = (session.feedbackCount || 0) + values.count - this.data.count;
         }
         const color = target === null
           ? trainingFeedbackColor(session.feedbackCount)
-          : trainingFeedbackColor(values.count, target, session.index);
+          : trainingFeedbackColor(values.count, target, index);
         if (color !== this.data.feedbackColor) {
           patch.feedbackColor = color;
           const textColor = trainingFeedbackTextColor(color);
@@ -259,11 +261,30 @@ function createTrainingPage(surface) {
     canStartOptical() { return this._canWork() && this.data.exercise.sensor === 'optical'; },
     _pauseForCalibration(mode) {
       this._clearFlip();
+      this._reuseRequested = false;
       this._preparingSensor = true;
       if (this._session && this._session.state === 'working') this._session.pause(Date.now());
       this._counter.pause(); this._flushUsage(true);
-      this.setData({ selectedMode: mode, phase: 'calibrating', notice: '' });
-      this._media.setScreenOn(this._visible && !this._transfer);
+      this.setData({ selectedMode: mode, notice: '', reuseAvailable: this._session.calibration?.mode === mode });
+      this._syncSession();
+    },
+    skipCalibration() {
+      if (!this._visible || this._transfer || !this._preparingSensor || this._session.upcomingIndex() < 1) return;
+      if (!this.data.reuseAvailable) return this.selectTouch();
+      this._reuseRequested = true;
+      this.setData({ notice: '正在等待传感器信号。' });
+    },
+    _calibrationSignal(mode, signal, detector) {
+      if (!this._visible || this._transfer || !this._session || this.data.selectedMode !== mode) return;
+      if (signal.state === 'CALIBRATING' && this._session.state === 'working') this._pauseForCalibration(mode);
+      if (!this._preparingSensor) return;
+      if (signal.state === 'READY') {
+        this._session.calibration = { mode, baseline: detector.calibration() };
+      } else if (signal.state === 'CALIBRATING' && this._reuseRequested && detector.lastAt !== null) {
+        detector.reuseCalibration(this._session.calibration.baseline);
+      } else return;
+      this._reuseRequested = false;
+      this._startWork(mode);
     },
     _startWork(mode) {
       if (!this._canWork()) return false;
@@ -293,8 +314,7 @@ function createTrainingPage(surface) {
     onOpticalStarting() { if (this._gyro) this._gyro.stop(); if (this._motion) this._motion.stop(); this._pauseForCalibration('optical'); },
     onOpticalStarted() { this.setData({ phase: 'calibrating' }); },
     onOpticalSignal(signal) {
-      if (signal.state === 'READY' && this.data.phase === 'calibrating') this._startWork('optical');
-      if (signal.state === 'CALIBRATING' && this._session && this._session.state === 'working') this._pauseForCalibration('optical');
+      this._calibrationSignal('optical', signal, this._fsm);
       this._previewFlip('optical', signal);
     },
     onOpticalCount(at, cycleStartedAt) { this._acceptCount('optical', at, { cycleStartedAt }); },
